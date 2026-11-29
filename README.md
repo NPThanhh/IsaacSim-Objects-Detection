@@ -153,11 +153,31 @@ source /opt/ros/$ROS_DISTRO/setup.bash
 
 ```
 IsaacSim-Objects-Detection/
-├── models/
-│   ├── best.pt           # Fine-tuned RT-DETR model (~66 MB)
-│   └── rtdetr-l.pt       # Pretrained RT-DETR-L model (~66 MB)
-├── rt_detr_node.py       # Main ROS 2 node
-└── README.md
+├── ros2_ws/
+│   └── src/
+│       └── isaac_conveyor_sorter/      # ROS 2 ament_python package (REP-128)
+│           ├── package.xml
+│           ├── setup.py
+│           ├── launch/
+│           │   └── sorter_system.launch.py
+│           └── isaac_conveyor_sorter/
+│               ├── rt_detr_node.py
+│               └── sorter_controller.py
+├── usd/                                # Isaac Sim 3D scenes (.usd)
+│   ├── Convoyer_project.usd
+│   └── test_policy.usd
+├── models/                             # RT-DETR weights
+│   ├── best.pt
+│   └── rtdetr-l.pt
+├── scripts/                            # Isaac Sim Script Editor & launcher scripts
+│   ├── franka_rl_controller.py
+│   ├── franka_rl_dynamic_controller.py
+│   ├── franka_policy_controller.py
+│   ├── beverage_spawner.py
+│   └── start_web.sh
+├── web_gui/                            # Web control dashboard (port 5000)
+├── docker/                             # Dockerfile & docker-compose.yml
+└── docs/                               # Scene prim notes & demo media
 ```
 
 ---
@@ -166,22 +186,28 @@ IsaacSim-Objects-Detection/
 
 ### Step 1: Launch Isaac Sim
 
-Open **NVIDIA Isaac Sim 6.0.1** and set up a simulation environment with an RGB camera. Make sure the camera is publishing images to the `/rgb` topic via the ROS 2 bridge.
+Open **NVIDIA Isaac Sim** (`usd/Convoyer_project.usd`) and make sure the camera is publishing images to `/rgb` via the ROS 2 bridge.
 
-### Step 2: Run the detection node
+### Step 2: Build & Run ROS 2 Package
 
 ```bash
-# Source ROS 2
 source /opt/ros/$ROS_DISTRO/setup.bash
+cd ros2_ws
+colcon build --symlink-install
+source install/setup.bash
 
-# Run the node
-python3 rt_detr_node.py
+# Launch both RT-DETR + Sorter Controller together
+ros2 launch isaac_conveyor_sorter sorter_system.launch.py
+
+# Or run individual nodes
+ros2 run isaac_conveyor_sorter rt_detr_node
+ros2 run isaac_conveyor_sorter sorter_controller
 ```
 
-If integrated into a ROS 2 package:
+Or launch via Web GUI:
 
 ```bash
-ros2 run <your_package> rtdetr_node
+./scripts/start_web.sh
 ```
 
 ### Step 3: Visualize results
@@ -233,15 +259,15 @@ The node logs each detection in the following format:
 
 ### Screenshots
 
-![Detection 1](assets/image1.png)
-![Detection 2](assets/image2.png)
-![Detection 3](assets/image3.png)
-![Detection 4](assets/image4.png)
-![Detection 5](assets/image5.png)
+![Detection 1](docs/assets/image1.png)
+![Detection 2](docs/assets/image2.png)
+![Detection 3](docs/assets/image3.png)
+![Detection 4](docs/assets/image4.png)
+![Detection 5](docs/assets/image5.png)
 
 ### Demo Video
 
-![Demo](assets/demo.gif)
+![Demo](docs/assets/demo.gif)
 
 ---
 

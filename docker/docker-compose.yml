@@ -1,0 +1,21 @@
+services:
+  isaacsim-web-gui:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: isaacsim-objects-detection:latest
+    container_name: isaacsim-web-gui
+    restart: always
+    network_mode: host
+    ipc: host
+    ports:
+      - "5000:5000"
+    environment:
+      - PORT=5000
+      - PYTHONUNBUFFERED=1
+      - ROS_DOMAIN_ID=0
+      - RMW_IMPLEMENTATION=rmw_fastrtps_cpp
+    volumes:
+      - ../ros2_ws/src:/app/ros2_ws/src
+      - ../web_gui:/app/web_gui
+      - ../models:/app/models

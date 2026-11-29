@@ -1,0 +1,13 @@
+.git
+.gitignore
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache
+usd/*.usd
+docs/assets/
+models/rtdetr-l.pt
+ros2_ws/build/
+ros2_ws/install/
+ros2_ws/log/

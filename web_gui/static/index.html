@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Isaac Sim · Conveyor Sorter</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header class="topbar">
+        <div class="brand">
+            <span class="logo">◆</span>
+            <div>
+                <h1>Conveyor Sorter</h1>
+                <p>RT-DETR · Isaac Sim · ROS 2</p>
+            </div>
+        </div>
+        <div class="actions">
+            <span class="pill" id="conn-pill"><i class="dot"></i><span id="conn-text">Đang kết nối…</span></span>
+            <button class="btn" id="btn-theme" title="Đổi giao diện sáng/tối">◐</button>
+            <label class="switch" title="Hiện/ẩn bảng log">
+                <input type="checkbox" id="chk-logs"><span class="slider"></span><span>Log</span>
+            </label>
+            <button class="btn ok" id="btn-start-all">▶ Start all</button>
+            <button class="btn danger" id="btn-stop-all">■ Stop all</button>
+        </div>
+    </header>
+
+    <main class="layout">
+        <section class="col-main">
+            <article class="card video-card">
+                <div class="video-wrap">
+                    <img id="video" alt="detection stream">
+                    <div class="no-signal" id="no-signal">
+                        <b>Chưa có hình</b>
+                        <span>Bật <code>RT-DETR</code> và chạy Isaac Sim (topic <code>/rgb</code>)</span>
+                    </div>
+                    <div class="overlay top-left" id="det-chip">—</div>
+                    <div class="overlay top-right"><span id="fps">0</span> fps</div>
+                </div>
+            </article>
+
+            <div class="classes" id="classes"></div>
+        </section>
+
+        <aside class="col-side">
+            <article class="card">
+                <h2>Cần gạt</h2>
+                <svg viewBox="0 0 200 118" class="gauge">
+                    <path d="M 20 100 A 80 80 0 0 1 180 100" class="arc"/>
+                    <g class="ticks">
+                        <line x1="100" y1="14" x2="100" y2="24"/>
+                        <line x1="43.4" y1="43.4" x2="50.5" y2="50.5"/>
+                        <line x1="156.6" y1="43.4" x2="149.5" y2="50.5"/>
+                    </g>
+                    <text x="26" y="116" class="tick-label">+45°</text>
+                    <text x="100" y="10" class="tick-label" text-anchor="middle">0°</text>
+                    <text x="174" y="116" class="tick-label" text-anchor="end">−45°</text>
+                    <g id="needle"><line x1="100" y1="100" x2="100" y2="30"/></g>
+                    <circle cx="100" cy="100" r="6" class="hub"/>
+                </svg>
+                <div class="angle-value"><span id="angle">0</span>°</div>
+            </article>
+
+            <article class="card">
+                <h2>Nodes</h2>
+                <div id="nodes"></div>
+            </article>
+
+            <article class="card">
+                <div class="card-head">
+                    <h2>Vật gần đây</h2>
+                    <button class="link" id="btn-reset">Reset đếm</button>
+                </div>
+                <ul class="events" id="events"><li class="empty">Chưa có vật nào</li></ul>
+            </article>
+        </aside>
+    </main>
+
+    <section class="logs hidden" id="logs">
+        <div class="logs-head">
+            <div class="tabs">
+                <button class="tab active" data-tab="all">Tất cả</button>
+                <button class="tab" data-tab="rtdetr">RT-DETR</button>
+                <button class="tab" data-tab="sorter">Sorter</button>
+            </div>
+            <div class="logs-tools">
+                <label><input type="checkbox" id="chk-scroll" checked> Auto-scroll</label>
+                <button class="link" id="btn-copy">Copy</button>
+                <button class="link" id="btn-clear">Xóa</button>
+            </div>
+        </div>
+        <div class="logs-body" id="logs-body"></div>
+    </section>
+
+    <script src="app.js"></script>
+</body>
+</html>
