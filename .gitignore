@@ -1,6 +1,6 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
-ros2_ws/build/
-ros2_ws/install/
-ros2_ws/log/
+IsaacSim_Object_Detection/ros2_ws/build/
+IsaacSim_Object_Detection/ros2_ws/install/
+IsaacSim_Object_Detection/ros2_ws/log/
