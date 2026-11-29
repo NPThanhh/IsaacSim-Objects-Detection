@@ -173,12 +173,28 @@ IsaacSim-Objects-Detection/
 │   ├── franka_rl_controller.py
 │   ├── franka_rl_dynamic_controller.py
 │   ├── franka_policy_controller.py
-│   ├── beverage_spawner.py
+│   ├── cube_spawner.py
 │   └── start_web.sh
 ├── web_gui/                            # Web control dashboard (port 5000)
 ├── docker/                             # Dockerfile & docker-compose.yml
-└── docs/                               # Scene prim notes & demo media
+├── docs/                               # Scene prim notes & demo media
+└── PickAndPlaceRL/                     # IsaacLab RL training project for Franka conveyor pick-and-place
+    ├── scripts/                        # train.py, play.py, list_envs.py, random_agent.py, zero_agent.py
+    └── source/PickAndPlaceRL/          # Manager-based RL tasks (pickandplacerl, dynamic_conveyor_pnp) & PPO configs
 ```
+
+### Folder Breakdown
+
+| Folder | Purpose |
+|---|---|
+| `ros2_ws/` | ROS 2 workspace containing `isaac_conveyor_sorter` (`rt_detr_node.py` for RT-DETR inference, `sorter_controller.py` for diverter joint control, and `sorter_system.launch.py`). |
+| `web_gui/` | Python HTTP + ROS 2 bridge (`server.py`) and web frontend (`static/`) for viewing live `/detection/image` streams, diverter angle, counts, logs, and starting/stopping ROS 2 nodes. |
+| `scripts/` | Isaac Sim Script Editor controllers (`cube_spawner.py`, `franka_policy_controller.py`, `franka_rl_controller.py`, `franka_rl_dynamic_controller.py`) and `start_web.sh`. |
+| `docker/` | `Dockerfile` and `docker-compose.yml` for containerized ROS 2 + RT-DETR deployment. |
+| `models/` | RT-DETR PyTorch weights (`best.pt` fine-tuned, `rtdetr-l.pt` pretrained). |
+| `usd/` | NVIDIA Isaac Sim 3D scenes (`Convoyer_project.usd`, `test_policy.usd`, tracked via Git LFS). |
+| `docs/` | Scene prim documentation (`scene_prims.txt`) and demo media assets (`assets/`). |
+| `PickAndPlaceRL/` | Standalone IsaacLab RL project for training Franka Panda pick-and-place policies on stationary and moving conveyors (`pickandplacerl` & `dynamic_conveyor_pnp`). See [PickAndPlaceRL/README.md](PickAndPlaceRL/README.md) and [RL_PNP_ROTATE_RELEASE_DESIGN_GUIDE.md](PickAndPlaceRL/RL_PNP_ROTATE_RELEASE_DESIGN_GUIDE.md). |
 
 ---
 
