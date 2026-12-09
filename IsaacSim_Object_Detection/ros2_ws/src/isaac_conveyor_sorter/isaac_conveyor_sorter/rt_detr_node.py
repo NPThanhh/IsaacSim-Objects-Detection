@@ -1,4 +1,6 @@
+import argparse
 import json
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -9,10 +11,21 @@ from sensor_msgs.msg import Image
 from std_msgs.msg import String
 from ultralytics import RTDETR
 
-MODEL_PATH = "/home/npthanh/My_Project_VsCode/PickAndPlaceRL/IsaacSim-Objects-Detection/models/best.pt"
+
+def _resolve_default_model() -> str:
+    """Resolve models/best.pt relative to both source checkout and colcon install paths."""
+    here = Path(__file__).resolve()
+    for p in (
+        here.parents[4] / "models" / "best.pt",
+        here.parents[5] / "models" / "best.pt",
+    ):
+        if p.is_file():
+            return str(p)
+    return str(here.parents[4] / "models" / "best.pt")
 
 
 def msg_to_bgr(msg: Image) -> np.ndarray:
+    """Decode ROS 2 Image message into an OpenCV BGR uint8 array."""
     img = np.frombuffer(msg.data, dtype=np.uint8).reshape(msg.height, msg.width, -1)
     enc = msg.encoding.lower()
     if enc == "rgb8":
@@ -25,6 +38,7 @@ def msg_to_bgr(msg: Image) -> np.ndarray:
 
 
 def bgr_to_msg(frame: np.ndarray, header) -> Image:
+    """Encode an OpenCV BGR array into a ROS 2 Image message preserving timestamp header."""
     arr = np.ascontiguousarray(frame, dtype=np.uint8)
     msg = Image()
     msg.header = header
@@ -37,40 +51,40 @@ def bgr_to_msg(frame: np.ndarray, header) -> Image:
 
 
 class RTDETRNode(Node):
-    def __init__(self):
+    """ROS 2 node running real-time Ultralytics RT-DETR inference on /rgb frames."""
+
+    def __init__(self, model_path: str):
         super().__init__("rtdetr_node")
-        self.get_logger().info(f"Loading model: {MODEL_PATH}")
-        self.model = RTDETR(MODEL_PATH)
+        self.model_path = model_path
+        self.get_logger().info(f"Loading model: {self.model_path}")
+        self.model = RTDETR(self.model_path)
         self.last_cls = None
         self._fail_count = 0
 
         self.create_subscription(Image, "/rgb", self.image_callback, 10)
         self.image_pub = self.create_publisher(Image, "/detection/image", 10)
         self.detection_pub = self.create_publisher(String, "/detection/result", 10)
-
-        self.create_timer(30.0, lambda: self.get_logger().info("heartbeat — alive"))
         self.get_logger().info("RT-DETR node ready")
 
     def image_callback(self, msg: Image):
         try:
             frame = msg_to_bgr(msg)
-        except Exception as e:
-            self.get_logger().warn(f"decode error: {e}")
+        except Exception as exc:
+            self.get_logger().warn(f"decode error: {exc}")
             return
 
         try:
             result = self.model(frame, verbose=False)[0]
-        except Exception as e:
+        except Exception as exc:
             self._fail_count += 1
-            self.get_logger().error(f"Inference failed ({self._fail_count}): {e}")
+            self.get_logger().error(f"Inference failed ({self._fail_count}): {exc}")
             if self._fail_count > 20:
-                self.model = RTDETR(MODEL_PATH)
+                self.model = RTDETR(self.model_path)
                 self._fail_count = 0
             return
 
         self._fail_count = 0
         boxes = result.boxes
-
         if len(boxes) > 0:
             idx = int(boxes.conf.argmax())
             x1, y1, x2, y2 = boxes.xyxy[idx].tolist()
@@ -97,13 +111,17 @@ class RTDETRNode(Node):
 
         try:
             self.image_pub.publish(bgr_to_msg(result.plot(), msg.header))
-        except Exception as e:
-            self.get_logger().warn(f"plot/publish error: {e}")
+        except Exception as exc:
+            self.get_logger().warn(f"plot/publish error: {exc}")
 
 
 def main(args=None):
-    rclpy.init(args=args)
-    node = RTDETRNode()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--model", default=_resolve_default_model())
+    parsed, ros_args = parser.parse_known_args(args)
+
+    rclpy.init(args=ros_args)
+    node = RTDETRNode(parsed.model)
     try:
         rclpy.spin(node)
     except (KeyboardInterrupt, ExternalShutdownException):

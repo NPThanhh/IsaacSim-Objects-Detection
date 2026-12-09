@@ -1,135 +1,70 @@
-# Template for Isaac Lab Projects
+# 🦾 PickAndPlaceRL — Deep RL Conveyor Manipulation in NVIDIA Isaac Lab
 
-## Overview
+An **NVIDIA Isaac Lab 3.0** extension training a 7-DoF **Franka Emika Panda** arm with parallel gripper on a long-horizon industrial pick-and-place cycle:
+> **Lead-Pursuit Intercept $\rightarrow$ Velocity-Matched Grasp $\rightarrow$ Obstacle-Clearance Lift $\rightarrow$ $90^\circ$ Rotation $\rightarrow$ Static Placement $\rightarrow$ Clean Release $\rightarrow$ Safe Retract**
 
-This project/repository serves as a template for building projects or extensions based on Isaac Lab.
-It allows you to develop in an isolated environment, outside of the core Isaac Lab repository.
+Built with **Asymmetric Actor-Critic PPO (`rsl_rl`)**, a **Strictly Monotonic Staged Override** reward function, and an adaptive **Reverse Curriculum**.
 
-**Key Features:**
+---
 
-- `Isolation` Work outside the core Isaac Lab repository, ensuring that your development efforts remain self-contained.
-- `Flexibility` This template is set up to allow your code to be run as an extension in Omniverse.
+## 🎯 Registered Gym Environments
 
-**Keywords:** extension, template, isaaclab
+| Gym Task ID | Description | Actor / Critic Obs |
+| :--- | :--- | :---: |
+| `Isaac-Franka-PnP-Dynamic-Conveyor-v0` | **Main Moving-Conveyor Task:** Continuous $+Y$ belt gliding at $v_{\text{belt}} \in [0.06, 0.20]\text{ m/s}$ without laser stops, matched 1:1 to `Convoyer_project.usd` geometry | `50` / `60` |
+| `Isaac-Franka-PnP-Dynamic-Conveyor-Play-v0` | Playback/visualization config (16 envs, 100% forward belt spawns) | `50` / `60` |
+| `Isaac-Franka-PnP-Rotate-v0` | **Static Laser-Stopped Conveyor Task:** Lift over an $8.12\text{ cm}$ target table wall, rotate $90^\circ$, place, release, and retract | `47` / `57` |
+| `Isaac-Franka-PnP-Rotate-Play-v0` | Playback/visualization config for the static rotate-and-release task | `47` / `57` |
+| `Isaac-Franka-PnP-Additive-v0` | **Ablation 1:** Unconstrained linear additive reward baseline (demonstrates edge-pushing trap) | `47` / `57` |
+| `Isaac-Franka-PnP-Gated-Additive-v0` | **Ablation 2:** Sequentially gated cumulative reward (demonstrates the *Reward Cliff* at release) | `47` / `57` |
 
-## Installation
+---
 
-- Install Isaac Lab by following the [installation guide](https://isaac-sim.github.io/IsaacLab/main/source/setup/installation/index.html).
-  We recommend using the conda or uv installation as it simplifies calling Python scripts from the terminal.
+## 📂 Directory Layout
 
-- Clone or copy this project/repository separately from the Isaac Lab installation (i.e. outside the `IsaacLab` directory):
+```text
+PickAndPlaceRL/
+├── scripts/
+│   ├── train.py                  # PPO training entrypoint (rsl_rl)
+│   ├── play.py                   # Interactive policy playback in Isaac Lab
+│   ├── eval_dynamic_100.py       # Headless 100-trial independent benchmark script
+│   ├── list_envs.py              # List all registered Gym environments
+│   ├── zero_agent.py             # Sanity check with zero actions
+│   └── random_agent.py           # Sanity check with random actions
+├── source/PickAndPlaceRL/PickAndPlaceRL/tasks/manager_based/
+│   ├── dynamic_conveyor_pnp/     # Continuous moving-conveyor task (50-dim Actor)
+│   ├── pickandplacerl/           # Static 90-deg rotate-release task (47-dim Actor)
+│   ├── additive_pnp/             # Ablation 1: Linear additive baseline
+│   └── gated_additive_pnp/       # Ablation 2: Gated cumulative baseline
+└── RL_PNP_ROTATE_RELEASE_DESIGN_GUIDE.md
+```
 
-- Using a python interpreter that has Isaac Lab installed, install the library in editable mode using:
+---
 
-    ```bash
-    # use 'uv run python' when running from an Isaac Lab workspace
-    python -m pip install -e source/PickAndPlaceRL
+## ⚙️ Installation & Usage
 
-- Verify that the extension is correctly installed by:
-
-    - Listing the available tasks:
-
-        Note: It the task name changes, it may be necessary to update the search pattern `"Template-"`
-        (in the `scripts/list_envs.py` file) so that it can be listed.
-
-        ```bash
-        # use 'uv run python' when running from an Isaac Lab workspace
-        python scripts/list_envs.py
-        ```
-
-    - Running a task:
-
-        ```bash
-        # use 'uv run python' when running from an Isaac Lab workspace
-        python scripts/train.py --rl_library <RL_LIBRARY> --task=<TASK_NAME>
-        ```
-
-    - Running a task with dummy agents:
-
-        These include dummy agents that output zero or random agents. They are useful to ensure that the environments are configured correctly.
-
-        - Zero-action agent
-
-            ```bash
-            # use 'uv run python' when running from an Isaac Lab workspace
-            python scripts/zero_agent.py --task=<TASK_NAME>
-            ```
-        - Random-action agent
-
-            ```bash
-            # use 'uv run python' when running from an Isaac Lab workspace
-            python scripts/random_agent.py --task=<TASK_NAME>
-            ```
-
-### Set up IDE (Optional)
-
-To setup the IDE, please follow these instructions:
-
-- Run VSCode Tasks, by pressing `Ctrl+Shift+P`, selecting `Tasks: Run Task` and running the `setup_python_env` in the drop down menu.
-  When running this task, you will be prompted to add the absolute path to your Isaac Sim installation.
-
-If everything executes correctly, it should create a file .python.env in the `.vscode` directory.
-The file contains the python paths to all the extensions provided by Isaac Sim and Omniverse.
-This helps in indexing all the python modules for intelligent suggestions while writing code.
-
-### Setup as Omniverse Extension (Optional)
-
-We provide an example UI extension that will load upon enabling your extension defined in `source/PickAndPlaceRL/PickAndPlaceRL/ui_extension_example.py`.
-
-To enable your extension, follow these steps:
-
-1. **Add the search path of this project/repository** to the extension manager:
-    - Navigate to the extension manager using `Window` -> `Extensions`.
-    - Click on the **Hamburger Icon**, then go to `Settings`.
-    - In the `Extension Search Paths`, enter the absolute path to the `source` directory of this project/repository.
-    - If not already present, in the `Extension Search Paths`, enter the path that leads to Isaac Lab's extension directory directory (`IsaacLab/source`)
-    - Click on the **Hamburger Icon**, then click `Refresh`.
-
-2. **Search and enable your extension**:
-    - Find your extension under the `Third Party` category.
-    - Toggle it to enable your extension.
-
-## Code formatting
-
-We have a pre-commit template to automatically format your code.
-To install pre-commit:
-
+### 1. Install Editable Package in `env_isaaclab`
 ```bash
-pip install pre-commit
+conda activate env_isaaclab
+cd PickAndPlaceRL
+python -m pip install -e source/PickAndPlaceRL
 ```
 
-Then you can run pre-commit with:
-
+### 2. Train
 ```bash
-pre-commit run --all-files
+# Train dynamic moving-conveyor PnP (2048 envs tuned for 8 GB VRAM):
+python scripts/train.py --task Isaac-Franka-PnP-Dynamic-Conveyor-v0 --headless
+
+# Train static laser-stopped conveyor PnP:
+python scripts/train.py --task Isaac-Franka-PnP-Rotate-v0 --headless
 ```
+Checkpoints are saved under `logs/rsl_rl/<experiment_name>/<timestamp>/model_*.pt`.
 
-## Troubleshooting
+### 3. Play & Evaluate
+```bash
+# Visualize policy in Isaac Lab:
+python scripts/play.py --task Isaac-Franka-PnP-Dynamic-Conveyor-Play-v0
 
-### Pylance Missing Indexing of Extensions
-
-In some VsCode versions, the indexing of part of the extensions is missing.
-In this case, add the path to your extension in `.vscode/settings.json` under the key `"python.analysis.extraPaths"`.
-
-```json
-{
-    "python.analysis.extraPaths": [
-        "<path-to-ext-repo>/source/PickAndPlaceRL"
-    ]
-}
-```
-
-### Pylance Crash
-
-If you encounter a crash in `pylance`, it is probable that too many files are indexed and you run out of memory.
-A possible solution is to exclude some of omniverse packages that are not used in your project.
-To do so, modify `.vscode/settings.json` and comment out packages under the key `"python.analysis.extraPaths"`
-Some examples of packages that can likely be excluded are:
-
-```json
-"<path-to-isaac-sim>/extscache/omni.anim.*"         // Animation packages
-"<path-to-isaac-sim>/extscache/omni.kit.*"          // Kit UI tools
-"<path-to-isaac-sim>/extscache/omni.graph.*"        // Graph UI tools
-"<path-to-isaac-sim>/extscache/omni.services.*"     // Services tools
-...
+# Run 100-trial headless evaluation across belt speeds [0.06, 0.20] m/s:
+python scripts/eval_dynamic_100.py
 ```

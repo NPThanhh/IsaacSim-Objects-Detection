@@ -1,6 +1,28 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.vscode/
+**/imgui.ini
+
+# ROS 2 build artifacts
 IsaacSim_Object_Detection/ros2_ws/build/
 IsaacSim_Object_Detection/ros2_ws/install/
 IsaacSim_Object_Detection/ros2_ws/log/
+
+# LaTeX build intermediates (keep .tex and .pdf)
+Latex/*.aux
+Latex/*.fdb_latexmk
+Latex/*.fls
+Latex/*.log
+Latex/*.out
+Latex/*.synctex.gz
+Latex/*.toc
+
+# Recorded VLA datasets
+vla_raw_npz/
+vla_lerobot_ds/
+
+# Legacy root-level duplicate binaries (canonical copies live under IsaacSim_Object_Detection/)
+/models/
+/assets/
+/Convoyer_project.usd

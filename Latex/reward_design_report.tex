@@ -1,0 +1,777 @@
+\documentclass[11pt,a4paper]{article}
+
+% --- Encoding & Vietnamese Typography ---
+\usepackage[utf8]{inputenc}
+\usepackage[T5]{fontenc}
+\usepackage[vietnamese]{babel}
+\usepackage{microtype}
+
+% --- Math & Symbols ---
+\usepackage{amsmath,amssymb,amsfonts}
+
+% --- Page Geometry & Headers ---
+\usepackage{geometry}
+\geometry{left=2.3cm,right=2.1cm,top=2.4cm,bottom=2.4cm,headheight=14.5pt}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\textit{Gắp đồ băng chuyền áp dụng RL sâu}}
+\fancyhead[R]{\small\textbf{Trang \thepage}}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% --- Graphics, Colors, Boxes & Tables ---
+\usepackage{graphicx}
+\graphicspath{{../Markdown/}{./}}
+\usepackage[dvipsnames,table]{xcolor}
+\usepackage{tcolorbox}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{hyperref}
+\usepackage{bookmark}
+
+\definecolor{PrimaryBlue}{HTML}{1E3A8A}
+\definecolor{AccentBlue}{HTML}{2563EB}
+\definecolor{SoftBlue}{HTML}{EFF6FF}
+\definecolor{WarnRed}{HTML}{991B1B}
+\definecolor{SoftRed}{HTML}{FEF2F2}
+\definecolor{SuccessGreen}{HTML}{065F46}
+\definecolor{SoftGreen}{HTML}{ECFDF5}
+\definecolor{TableHeader}{HTML}{DBEAFE}
+\definecolor{RowAlt}{HTML}{F8FAFC}
+
+\captionsetup{font=small,labelfont={bf,color=PrimaryBlue},skip=6pt}
+\hypersetup{
+    colorlinks=true,
+    linkcolor=PrimaryBlue,
+    citecolor=PrimaryBlue,
+    urlcolor=AccentBlue,
+    pdftitle={Gắp Đồ Băng Chuyền Áp Dụng RL Sâu},
+    pdfauthor={Dự án IsaacSim-Objects-Detection}
+}
+
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+\newcolumntype{R}[1]{>{\raggedleft\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\setlength{\parskip}{4pt}
+\setlength{\emergencystretch}{2.0em}
+\addto\captionsvietnamese{\renewcommand{\refname}{Tài liệu tham khảo}}
+
+\begin{document}
+\thispagestyle{plain}
+
+% ==============================================================================
+% TRANG TIÊU ĐỀ & TÓM TẮT HỌC THUẬT
+% ==============================================================================
+\begin{center}
+    {\scshape\small Báo cáo Đề tài Học máy \& Điều khiển Robot thông minh}\\[8pt]
+    \rule{\textwidth}{1.0pt}\\[10pt]
+    {\LARGE\bfseries\color{PrimaryBlue} Gắp Đồ Băng Chuyền Áp Dụng RL Sâu}\\[10pt]
+    \rule{\textwidth}{0.6pt}\\[8pt]
+    {\normalsize\textbf{Nền tảng mô phỏng:} NVIDIA Isaac Sim 6.1.0 / Isaac Lab (GPU PhysX, $1024$ môi trường song song)\\[3pt]
+    \textbf{Đối tượng điều khiển:} Tay máy cộng tác 7 bậc tự do Franka Emika Panda \& Kẹp song song\\[3pt]
+    \textbf{Thuật toán cốt lõi:} Asymmetric Actor-Critic PPO kết hợp Reverse Curriculum tự thích nghi}
+\end{center}
+
+\vspace{6pt}
+
+\begin{tcolorbox}[colback=SoftBlue,colframe=AccentBlue,boxrule=0.7pt,arc=3pt,left=10pt,right=10pt,top=8pt,bottom=8pt]
+\small\textbf{Tóm tắt (Abstract):} Trong các dây chuyền phân loại công nghiệp, chu trình thao tác hoàn chỉnh \textit{Tiếp cận $\rightarrow$ Kẹp chặt $\rightarrow$ Nhấc vượt chướng ngại vật $\rightarrow$ Xoay $90^\circ$ $\rightarrow$ Giảm tốc hạ tĩnh $\rightarrow$ Mở kẹp nhả vật $\rightarrow$ Rút tay an toàn} đặt ra bài toán tối ưu hóa chuỗi dài (\textit{Long-Horizon Manipulation}) đặc biệt khó cho Học tăng cường sâu (Deep RL) do sự đảo chiều hành vi theo thời gian của cơ cấu chấp hành cuối. Báo cáo này trình bày một lộ trình nghiên cứu thực nghiệm có hệ thống nhằm giải phẫu nguyên nhân thất bại của các kiến trúc hàm thưởng cộng tích lũy truyền thống và đề xuất giải pháp khắc phục triệt để. Trên cùng cấu hình mạng nơ-ron PPO bất đối xứng và $1024$ môi trường vật lý song song, chúng em tiến hành bốn phương pháp nối tiếp: \textbf{(1) Cộng tích lũy tự do} (\textit{Unconstrained Linear Additive}) bị mắc kẹt hoàn toàn trong bẫy ma sát ``chụp lồng rê vật'' đâm vào vách bàn cao $8.12\text{ cm}$ ($0.0\%$ thành công); \textbf{(2) Cộng có khóa pha tương lai} (\textit{Sequentially Gated Cumulative}) giải quyết được bước nhấc vượt thành bàn ($80.7\%$ thời gian nhấc vật) nhưng sụp đổ trước hố sụt phần thưởng (\textit{Reward Cliff}) $-3.15\text{ điểm/bước}$ tại khoảnh khắc mở ngón kẹp ($0.0\%$ thành công); \textbf{(3) Bậc thang Ghi đè Đơn điệu} (\textit{Strictly Monotonic Staged Override}) bảo lưu điểm các giai đoạn quá khứ thành hằng số sàn $C_{k-1}$ và khóa giai đoạn tương lai bằng $0$, triệt tiêu hoàn toàn xung đột đạo hàm để đạt tỷ lệ hoàn thành \textbf{$99.2\%$} chỉ sau $\sim 500$ vòng lặp; và \textbf{(4) Mở rộng động học Đón đầu \& Đồng tốc} (\textit{Lead-Pursuit \& Velocity-Matching}) cho băng chuyền chạy liên tục không dừng với dải tốc độ biến thiên $[0.06, 0.20]\text{ m/s}$, đạt tỷ lệ gắp--đặt hoàn chỉnh \textbf{$99.0\%$ ($99/100$)} trên tập kiểm định độc lập.
+\end{tcolorbox}
+
+\vspace{4pt}
+{\small\tableofcontents}
+\newpage
+
+% ==============================================================================
+% MỤC 1: LỜI MỞ ĐẦU
+% ==============================================================================
+\section{Lời mở đầu}
+
+\subsection{Bối cảnh tự động hóa công nghiệp và Học tăng cường sâu}
+Trong các nhà máy sản xuất thông minh và trung tâm hoàn thiện đơn hàng hiện đại (\textit{Industrial Sorting \& Fulfillment Centers}), tay máy công nghiệp đảm nhiệm việc chuyển hướng liên tục các kiện hàng từ băng chuyền cấp phôi sang các bàn đóng gói hoặc băng chuyền phân nhánh đặt vuông góc $90^\circ$. Phương pháp lập trình robot truyền thống dựa trên quy hoạch quỹ đạo cứng (\textit{Hard-coded Trajectory Planning}) kết hợp máy trạng thái hữu hạn (\textit{Finite State Machine -- FSM}) đòi hỏi kỹ sư phải hiệu chỉnh thủ công hàng chục điểm mốc trung gian (\textit{Waypoints}), ngưỡng vận tốc giảm tốc và thời gian đóng/mở kẹp cho từng kích thước phôi hoặc từng vận tốc băng tải. Khi vị trí, góc xoay của vật thể biến thiên ngẫu nhiên hoặc khi băng chuyền di chuyển liên tục không dừng, các quỹ đạo cố định dễ dẫn đến va chạm ngón kẹp, trượt tuột phôi hoặc trễ nhịp đón đầu.
+
+Sự phát triển của Học tăng cường sâu (\textit{Deep Reinforcement Learning -- Deep RL}) cùng công nghệ mô phỏng vật lý tăng tốc bằng GPU trên nền tảng \textbf{NVIDIA Isaac Sim 6.1.0 / Isaac Lab}~\cite{mittal2023orbit,makoviychuk2021isaacgym} đã mở ra hướng tiếp cận điều khiển đầu--cuối (\textit{End-to-End Visuomotor / State-based Control}): thay vì lập trình từng câu lệnh điều kiện cứng lúc vận hành, một mạng nơ-ron đa tầng (\textit{Multi-Layer Perceptron -- MLP}) duy nhất có thể thu thập hàng chục triệu bước tương tác vật lý chỉ trong vài chục phút để tự tổng hợp phản xạ đóng vòng ở tần số cao ($50\text{ Hz}$). Cách tiếp cận này cũng vượt qua rào cản chi phí thu thập dữ liệu chuyên gia đắt đỏ của Học bắt chước (\textit{Imitation Learning / Behavior Cloning}), đồng thời cho phép mạng điều khiển tự sửa sai trực tuyến khi phôi bị trượt nhẹ trong quá trình kẹp.
+
+\subsection{Khoảng trống giữa bài toán Nhấc vật (Lift) và Chu trình Gắp -- Đặt hoàn chỉnh}
+Mặc dù các bộ bài toán chuẩn (\textit{Benchmarks}) trong Isaac Lab như \texttt{Isaac-Lift-Cube-Franka-v0} đã chứng minh mạng PPO có thể học nhấc một khối lập phương lên độ cao mục tiêu rất nhanh chóng, việc mở rộng từ bài toán \textit{Lift} sang chu trình công nghiệp hoàn chỉnh \textbf{Gắp -- Nhấc vượt bậc -- Xoay $90^\circ$ -- Hạ tĩnh -- Mở kẹp nhả vật -- Rút tay an toàn} lại vấp phải tỷ lệ thất bại rất cao. Nguyên nhân gốc rễ nằm ở chỗ: trong bài toán \textit{Lift}, trạng thái cuối cùng trùng với việc giữ chặt vật trên không nên các thành phần thưởng luôn đồng thuận theo một chiều duy nhất; ngược lại, trong chu trình \textit{Pick-and-Place} hoàn chỉnh, tập hành động tối ưu ở nửa sau chu kỳ (giảm tốc về $0$, mở toang ngón kẹp, rút TCP rời xa tâm vật) \textbf{đối nghịch trực tiếp} với tập hành động được thưởng cao ở nửa đầu chu kỳ (tiếp cận sát tâm vật, bóp chặt ngón kẹp, nhấc vật lên cao). Nếu hàm thưởng không được cấu trúc chặt chẽ về mặt toán học, quá trình tối ưu hóa đạo hàm chính sách sẽ nhanh chóng sụp đổ vào các cực trị địa phương giả tạo (\textit{Reward Hacking / Deceptive Local Optima}).
+
+\subsection{Mục tiêu đề tài và Các đóng góp chính}
+Mục tiêu của đề tài là nghiên cứu, chuẩn hóa cơ sở toán học của hàm thưởng định hình (\textit{Dense Reward Shaping}) và kiểm chứng thực nghiệm trên hai cấu hình trạm tay máy Franka Emika Panda công nghiệp (băng chuyền dừng chờ cảm biến và băng chuyền chạy liên tục). Các đóng góp chính của báo cáo bao gồm:
+\begin{enumerate}[leftmargin=1.6em,itemsep=3pt,topsep=3pt]
+    \item \textbf{Giải phẫu định lượng sự sụp đổ của các hàm thưởng cộng tích lũy}: Xây dựng và huấn luyện thực tế hai môi trường đối chứng (\texttt{additive\_pnp} và \texttt{gated\_additive\_pnp}) trên cùng kiến trúc mạng và chỉ số đo lường, qua đó chứng minh bằng dữ liệu thực nghiệm hai cơ chế thất bại đặc trưng: \textit{bẫy chụp lồng rê vật vào mép bàn} và \textit{hố sụt phần thưởng (Reward Cliff) gây ngậm chặt vật tại đích}.
+    \item \textbf{Đề xuất kiến trúc Hàm thưởng Bậc thang Ghi đè Đơn điệu (\textit{Strictly Monotonic Staged Override})}: Thiết lập quy tắc toán học bảo lưu điểm giai đoạn đã hoàn thành thành các hằng số sàn $C_{k-1}$ và khóa giai đoạn tương lai về $0$, kết hợp các hạt nhân định hình $\tanh$ phân giải cao, đạt tỷ lệ thành công \textbf{$99.2\%$} trên bài toán xoay $90^\circ$ vượt chướng ngại vật.
+    \item \textbf{Phân tích lý thuyết đối chiếu với Phương pháp Thế năng (PBRS)}: Chứng minh sự tương thích về mặt tối ưu hóa và ưu thế vượt trội về tỷ lệ tín hiệu trên nhiễu (\textit{Signal-to-Noise Ratio}) của hàm bậc thang ghi đè so với định hình dựa trên thế năng vi phân ở tần số điều khiển $50\text{ Hz}$.
+    \item \textbf{Mở rộng sang bài toán Băng chuyền chuyển động liên tục}: Đề xuất cơ chế dẫn đường đón đầu tuyến tính (\textit{Lead-Pursuit} $+0.12\text{ s}$) kết hợp thưởng đồng tốc đầu kẹp (\textit{Velocity-Matching}), đạt độ chính xác \textbf{$99.0\%$} qua $100$ lần thử ngẫu nhiên không kịch bản phụ trợ.
+\end{enumerate}
+
+\subsection{Bố cục của báo cáo}
+Phần còn lại của báo cáo được tổ chức theo cấu trúc chuẩn gồm 6 mục lớn: \textbf{Mục~\ref{sec:problem}} phát biểu bài toán vật lý, mô hình hóa MDP bất đối xứng và phân tích 5 thách thức tối ưu hóa; \textbf{Mục~\ref{sec:methodology}} trình bày cơ sở lý thuyết PPO, chương trình học ngược tự thích nghi và bộ lọc kẹp vật lý; \textbf{Mục~\ref{sec:methods}} đi sâu phân tích tuần tự 4 phương pháp thiết kế hàm thưởng, nhược điểm của từng phương pháp và hướng cải thiện dẫn tới phương pháp kế tiếp; \textbf{Mục~\ref{sec:results}} trình bày chi tiết kết quả thực nghiệm của từng phương pháp; \textbf{Mục~\ref{sec:discussion}} đánh giá đối chứng tổng hợp và thảo luận chuyên sâu; cuối cùng, \textbf{Mục~\ref{sec:conclusion}} tổng kết đề tài và đề xuất các hướng phát triển tiếp theo.
+
+% ==============================================================================
+% MỤC 2: ĐẶT VẤN ĐỀ VÀ PHÁT BIỂU BÀI TOÁN
+% ==============================================================================
+\section{Đặt vấn đề và Phát biểu bài toán}
+\label{sec:problem}
+
+\subsection{Đặc tả vật lý hai bài toán thao tác công nghiệp}
+Hệ thống nghiên cứu đặt cánh tay robot cộng tác 7 bậc tự do \textbf{Franka Emika Panda} gắn đầu kẹp song song \texttt{panda\_hand} tại gốc tọa độ trạm làm việc $(0, 0, 0)$. Khác với các kịch bản gắp--đặt trên cùng một mặt bàn phẳng, trạm công nghiệp trong đề tài bố trí khu vực cấp phôi nằm phía trước robot dọc trục $+X$, trong khi khu vực trả phôi đặt vuông góc $90^\circ$ sang phía bên trái robot dọc trục $+Y$. Hai cấu hình bài toán với độ khó tăng dần được thiết lập như trong Bảng~\ref{tab:env_specs}:
+\begin{itemize}[leftmargin=1.5em,itemsep=3pt,topsep=3pt]
+    \item \textbf{Bài toán A -- Băng chuyền tĩnh dừng bằng cảm biến (\texttt{Isaac-Franka-PnP-Rotate-v0})}: Mô phỏng trạm phân loại có cảm biến quang điện (\textit{Laser Stopper}) dừng băng tải khi kiện hàng vào vùng gắp $x \in [0.40, 0.56]\text{ m}, y \in [-0.12, 0.12]\text{ m}$ ở cao độ mặt băng tải $z = 0.00\text{ m}$, góc xoay ngẫu nhiên $\psi \in [-0.35, 0.35]\text{ rad}$. Thách thức hình học lớn nhất của bài toán này là mặt bàn đích ở hướng $+Y$ có cao độ \textbf{$z = 0.0812\text{ m}$} (cao hơn mặt băng tải gắp hơn $8.1\text{ cm}$), tạo thành một bức vách cứng chắn ngang mọi quỹ đạo vận chuyển tầm thấp.
+    \item \textbf{Bài toán B -- Băng chuyền chạy liên tục không dừng (\texttt{Isaac-Franka-PnP-Dynamic-Conveyor-v0})}: Đồng bộ kích thước hình học $1:1$ với cảnh mô phỏng nhà máy \texttt{Convoyer\_project.usd}. Băng chuyền dài $1.50\text{ m}$ vận chuyển khối hàng $4.68\text{ cm}$ trôi liên tục theo chiều $+Y$ từ đầu nguồn $y \in [-0.30, -0.18]\text{ m}$ với vận tốc mỗi chu kỳ lấy mẫu ngẫu nhiên phân bố đều $v_{\text{belt}} \sim \mathcal{U}(0.06, 0.20)\text{ m/s}$ và ma sát tiếp xúc thực ($\mu_s = 0.90, \mu_d = 0.80$). Nếu robot không kịp đón đầu và nhấc phôi trước khi vật trôi qua vạch giới hạn hạ lưu $y > 0.42\text{ m}$, chu kỳ lập tức bị tính là bỏ lỡ hàng (\textit{Missed Cube}).
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\caption{Thông số vật lý, hình học không gian làm việc và thời gian điều khiển của hai bài toán.}
+\label{tab:env_specs}
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{L{4.5cm} Y Y}
+\toprule
+\rowcolor{TableHeader}
+\textbf{Thông số kỹ thuật} & \textbf{Bài toán A: Băng chuyền tĩnh (\texttt{PnP-Rotate-v0})} & \textbf{Bài toán B: Băng chuyền động (\texttt{Dynamic-Conveyor-v0})} \\
+\midrule
+Tần số vật lý / Điều khiển & $\Delta t_{\text{sim}} = 0.01\text{ s}$ ($100\text{ Hz}$) / $\Delta t_{\text{ctrl}} = 0.02\text{ s}$ ($50\text{ Hz}$) & $\Delta t_{\text{sim}} = 0.01\text{ s}$ ($100\text{ Hz}$) / $\Delta t_{\text{ctrl}} = 0.02\text{ s}$ ($50\text{ Hz}$) \\
+\rowcolor{RowAlt}
+Thời lượng tối đa 1 chu kỳ & $T_{\max} = 5.0\text{ s}$ ($250$ bước điều khiển) & $T_{\max} = 6.0\text{ s}$ ($300$ bước điều khiển) \\
+Kích thước khối phôi (\texttt{Cube}) & Lập phương cạnh $4.025\text{ cm}$ (\texttt{scale = 0.86}) & Lập phương cạnh $4.680\text{ cm}$ (\texttt{scale = 1.00}) \\
+\rowcolor{RowAlt}
+Cao độ mặt băng chuyền gắp & $z_{\text{belt}} = 0.000\text{ m}$ ($z_{\text{cube,rest}} = 0.0201\text{ m}$) & $z_{\text{belt}} = 0.0216\text{ m}$ ($z_{\text{cube,rest}} = 0.0450\text{ m}$) \\
+Vận tốc băng chuyền cấp phôi & $v_y = 0.00\text{ m/s}$ (dừng bằng Laser cảm biến) & $v_y \sim \mathcal{U}(0.06, 0.20)\text{ m/s}$ chạy liên tục \\
+\rowcolor{RowAlt}
+Cao độ bàn đích / băng tải ra & Bàn bên $+Y$ cao $0.0812\text{ m}$ (chênh bậc $+8.12\text{ cm}$) & Băng tải ra $+Y$ cao $0.0216\text{ m}$ \\
+Tọa độ tâm đích đặt vật $p_{\text{target}}$ & $(0.00,\; 0.46,\; 0.1013)\text{ m}$ & $(0.00,\; 0.46,\; 0.0480)\text{ m}$ \\
+\rowcolor{RowAlt}
+Độ cao nâng an toàn $h_{\text{clear}}$ & $0.100\text{ m}$ phía trên cao độ mục tiêu & $0.110\text{ m}$ phía trên cao độ mục tiêu \\
+Dung sai vùng đặt đích (\texttt{Target}) & $\Delta_{xy} < 3.5\text{ cm},\; |\Delta_z| < 1.6\text{ cm}$ & $\Delta_{xy} < 3.8\text{ cm},\; |\Delta_z| < 1.8\text{ cm}$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Mô hình hóa Quá trình Quyết định Markov Bất đối xứng (Asymmetric MDP)}
+Bài toán điều khiển tay máy được mô hình hóa dưới dạng một Quá trình Quyết định Markov có quan sát bất đối xứng $\mathcal{M} = (\mathcal{S}, \mathcal{O}_{\text{actor}}, \mathcal{O}_{\text{critic}}, \mathcal{A}, \mathcal{P}, R, \gamma)$ với hệ số chiết khấu $\gamma = 0.99$. Thay vì cung cấp cùng một vector trạng thái cho cả hai mạng, chúng em tách biệt không gian quan sát thực thi $\mathcal{O}_{\text{actor}}$ (chỉ chứa các đại lượng đo được bằng encoder khớp và camera 3D khi triển khai thực tế) và không gian quan sát đặc quyền $\mathcal{O}_{\text{critic}}$ (bổ sung vận tốc góc của phôi, cờ tiếp xúc kẹp vật lý chính xác và tọa độ đích tuyệt đối chỉ dùng trong quá trình huấn luyện mô phỏng). Chi tiết từng thành phần vector quan sát và hành động được liệt kê tại Bảng~\ref{tab:obs_action}.
+
+\begin{table}[H]
+\centering
+\caption{Cấu trúc chi tiết không gian quan sát bất đối xứng ($\mathcal{O}_{\text{actor}}, \mathcal{O}_{\text{critic}}$) và không gian hành động lai ($\mathcal{A}$).}
+\label{tab:obs_action}
+\small
+\renewcommand{\arraystretch}{1.20}
+\begin{tabularx}{\textwidth}{L{3.6cm} C{1.8cm} C{1.8cm} Y}
+\toprule
+\rowcolor{TableHeader}
+\textbf{Nhóm / Đại lượng} & \textbf{Tĩnh (A)} & \textbf{Động (B)} & \textbf{Ý nghĩa vật lý và Vai trò đối với mạng nơ-ron} \\
+\midrule
+\multicolumn{4}{l}{\textit{\textbf{1. Quan sát mạng Chính sách $\mathcal{O}_{\text{actor}}$ (Sử dụng khi Suy luận / Triển khai thực tế)}}} \\
+\texttt{joint\_pos\_rel} & $9$ & $9$ & Độ lệch góc khớp tương đối so với tư thế chuẩn của 7 khớp tay + 2 khớp ngón. \\
+\rowcolor{RowAlt}
+\texttt{joint\_vel\_rel} & $9$ & $9$ & Vận tốc góc tức thời của 9 khớp tay máy ($\text{rad/s}$ và $\text{m/s}$). \\
+\texttt{eef\_pos}, \texttt{eef\_quat} & $3 + 4$ & $3 + 4$ & Tọa độ tâm đầu kẹp TCP $p_{\text{tcp}} \in \mathbb{R}^3$ và hướng quaternion $q_{\text{tcp}} \in \mathbb{R}^4$. \\
+\rowcolor{RowAlt}
+\texttt{finger\_width} & $1$ & $1$ & Tổng độ mở hai ngón kẹp $w_{\text{finger}} \in [0.00, 0.08]\text{ m}$. \\
+\texttt{cube\_pos}, \texttt{cube\_quat} & $3 + 4$ & $3 + 4$ & Tọa độ tâm khối vật $p_{\text{cube}} \in \mathbb{R}^3$ và hướng quaternion $q_{\text{cube}} \in \mathbb{R}^4$. \\
+\rowcolor{RowAlt}
+\texttt{cube\_lin\_vel} & --- & $3$ & Vận tốc dài khối vật $v_{\text{cube}} \in \mathbb{R}^3$ (cho phép tính điểm đón đầu trên băng tải động). \\
+\texttt{eef\_to\_cube} & $3$ & $3$ & Vector dẫn đường tương đối $p_{\text{cube}} - p_{\text{tcp}}$ giúp tăng tốc hội tụ pha tiếp cận. \\
+\rowcolor{RowAlt}
+\texttt{cube\_to\_target} & $3$ & $3$ & Vector dẫn đường vận chuyển $p_{\text{target}} - p_{\text{cube}}$ tới ô đặt hàng. \\
+\texttt{last\_action} & $8$ & $8$ & Lệnh điều khiển ở bước ngay trước $a_{t-1}$ hỗ trợ làm mượt quỹ đạo khớp. \\
+\rowcolor{SoftBlue}
+\textbf{Tổng số chiều Actor} & \textbf{47 chiều} & \textbf{50 chiều} & Đưa vào bộ chuẩn hóa thống kê chạy (\textit{Running Mean/Std}) trước lớp MLP đầu tiên. \\
+\midrule
+\multicolumn{4}{l}{\textit{\textbf{2. Quan sát bổ sung cho mạng Phê bình đặc quyền $\mathcal{O}_{\text{critic}}$ (Chỉ kích hoạt khi Huấn luyện)}}} \\
+\texttt{cube\_lin\_vel} & $+3$ & (đã có) & Vận tốc tuyến tính thực của vật thể trong hệ quy chiếu thế giới. \\
+\rowcolor{RowAlt}
+\texttt{cube\_ang\_vel} & $+3$ & $+3$ & Vận tốc góc $\omega_{\text{cube}} \in \mathbb{R}^3$ giúp Critic dự báo chính xác pha giảm tốc tĩnh. \\
+\texttt{eef\_lin\_vel} & --- & $+3$ & Vận tốc dài đầu kẹp $v_{\text{tcp}} \in \mathbb{R}^3$ phục vụ đánh giá đồng tốc trên băng tải động. \\
+\rowcolor{RowAlt}
+\texttt{is\_grasped}, \texttt{target\_pos} & $+1 + 3$ & $+1 + 3$ & Cờ kẹp vật lý nhị phân $\{0,1\}$ và tọa độ đích giúp giảm phương sai ước lượng $V_\phi(s_t)$. \\
+\rowcolor{SoftBlue}
+\textbf{Tổng số chiều Critic} & \textbf{57 chiều} & \textbf{60 chiều} & Cung cấp thông tin trạng thái Markov đầy đủ cho bộ ước lượng lợi thế GAE. \\
+\midrule
+\multicolumn{4}{l}{\textit{\textbf{3. Không gian Hành động lai $\mathcal{A} \in \mathbb{R}^8$ (Tần số phát lệnh $50\text{ Hz}$)}}} \\
+\texttt{arm\_action} ($a_{0..6}$) & \multicolumn{2}{c}{$7$ chiều liên tục} & Độ dịch góc khớp tương đối $\Delta q = 0.08\,a_{\text{arm}}$, giới hạn biên $[-0.16, 0.16]\text{ rad}$. \\
+\rowcolor{RowAlt}
+\texttt{gripper\_action} ($a_7$) & \multicolumn{2}{c}{$1$ chiều nhị phân} & Lệnh đóng/mở kẹp: $a_7 < 0 \Rightarrow q_{\text{finger}} = 0.0\text{ m}$ (đóng); $a_7 \ge 0 \Rightarrow 0.04\text{ m}$/ngón (mở). \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Việc lựa chọn điều khiển vị trí khớp tương đối (\texttt{RelativeJointPositionActionCfg}) kết hợp bộ điều khiển bù trọng trường độ cứng cao (\texttt{HIGH\_PD}: $K_p = 400, K_d = 80$ cho 4 khớp vai--khuỷu và $K_p = 200, K_d = 40$ cho 3 khớp cổ tay) đóng vai trò đặc biệt quan trọng: không giống điều khiển góc khớp tuyệt đối quanh một cấu hình chuẩn duy nhất, hành động gia số $\Delta q_t$ mang tính bất biến không gian trên toàn bộ góc quay đế $90^\circ$ từ trục $+X$ sang trục $+Y$.
+
+\subsection{Năm thách thức tối ưu hóa trong bài toán thao tác chuỗi dài}
+Khi tối ưu hóa tổng phần thưởng chiết khấu kỳ vọng $J(\theta) = \mathbb{E}_{\tau \sim \pi_\theta}\!\left[\sum_{t=0}^{T-1} \gamma^t R(s_t, a_t)\right]$ trên chu trình 5 giai đoạn nối tiếp, bộ giải RL phải đối mặt đồng thời với năm rào cản toán học và cơ học tiếp xúc:
+\begin{enumerate}[leftmargin=1.6em,itemsep=3pt,topsep=3pt]
+    \item \textbf{Hố sụt phần thưởng tại điểm đảo chiều hành vi (\textit{Reward Cliff})}: Trong mọi công thức cộng dồn truyền thống, trạng thái kẹp chặt vật tại sát đích luôn nhận tổng điểm của cả pha kẹp, pha nhấc và pha đưa tới đích. Khi mở ngón kẹp để đặt vật xuống bàn, điều kiện \texttt{is\_grasped} chuyển từ \texttt{True} sang \texttt{False} làm mất tức thời toàn bộ phần thưởng của các pha trước, khiến đạo hàm lợi thế mang dấu âm lớn và khóa cứng robot trong trạng thái ``ngậm vật''.
+    \item \textbf{Nghịch lý tích lũy giá trị kỳ vọng Bellman (\textit{Value Accumulation Paradox})}: Với $\gamma = 0.99$ và chu kỳ $250\text{ bước}$, việc đứng yên hưởng một mức thưởng trung bình ổn định ngay trên mặt băng tải trong suốt $250$ bước có thể sinh ra tổng chiết khấu cao hơn việc mạo hiểm nhấc vật qua vùng chuyển tiếp dễ làm rơi phôi (bị phạt $-5.0$ và chấm dứt sớm chu kỳ).
+    \item \textbf{Lực quán tính ly tâm khi xoay ngang $90^\circ$ (\textit{Centrifugal Throwing \& Edge Collision})}: Nếu hàm thưởng vận chuyển kích hoạt ngay khi vật vừa rời mặt băng tải vài milimét, khớp đế \texttt{panda\_joint1} sẽ quét ngang cực mạnh để rút ngắn khoảng cách Euclid tới đích. Gia tốc góc lớn tạo lực ly tâm làm văng khối vật khỏi má kẹp hoặc quệt ngang vào vách bàn cao $8.12\text{ cm}$.
+    \item \textbf{Khai thác ma sát giả lập kẹp (\textit{Friction Caging \& Wedging})}: Với cao su ngón kẹp có hệ số ma sát lớn, mạng nơ-ron rất dễ phát hiện mẹo giữ lệnh mở kẹp ($a_7 \ge 0$) nhưng ép chéo một bên sườn hoặc chụp hờ hai má kẹp như cái lồng để đẩy trượt viên gạch dọc theo mặt phẳng mà không cần thực sự nhấc bổng vật.
+    \item \textbf{Suy sụp phương sai khám phá của ngón kẹp nhị phân (\textit{Gripper Entropy Collapse})}: Do hành động thứ 8 ($a_7$) điều khiển đóng/mở nhị phân, nếu áp hàm phạt độ trơn bậc hai $\|a_t - a_{t-1}\|_2^2$ lên toàn bộ 8 chiều hành động, mỗi lần đảo chiều đóng/mở kẹp đều bị phạt nặng, làm độ lệch chuẩn $\sigma_7$ của phân phối Gaussian hội tụ sớm về một phía duy nhất.
+\end{enumerate}
+
+% ==============================================================================
+% MỤC 3: CƠ SỞ LÝ THUYẾT VÀ PHƯƠNG PHÁP TIẾP CẬN TỔNG THỂ
+% ==============================================================================
+\section{Cơ sở lý thuyết và Phương pháp tiếp cận tổng thể}
+\label{sec:methodology}
+
+Để đảm bảo tính khách quan khoa học khi so sánh các kiến trúc hàm thưởng ở Mục~\ref{sec:methods}, toàn bộ các phương pháp đều được xây dựng trên cùng một khung thuật toán tối ưu hóa chính sách, cùng cơ chế kiểm định tiếp xúc vật lý và cùng hạ tầng huấn luyện trên thư viện \texttt{rsl\_rl}~\cite{rudin2022learning}.
+
+\subsection{Thuật toán Asymmetric Actor-Critic PPO và Điều chỉnh KL thích nghi}
+Chúng em sử dụng thuật toán \textbf{Proximal Policy Optimization (PPO)}~\cite{schulman2017ppo} với kiến trúc hai mạng tách biệt: mạng Chính sách $\pi_\theta(a_t \mid o_t^{\text{actor}})$ sinh phân phối Gaussian đường chéo $\mathcal{N}(\mu_\theta(o_t^{\text{actor}}), \text{diag}(\sigma_\theta^2))$ và mạng Phê bình đặc quyền $V_\phi(o_t^{\text{critic}})$ ước lượng hàm giá trị trạng thái. Tại mỗi vòng lặp, sau khi thu thập $N_{\text{steps}} = 32$ bước trên $N_{\text{envs}} = 1024$ môi trường song song (tổng cộng $65{,}536$ mẫu chuyển tiếp mỗi vòng lặp), sai số thời gian thực $\delta_t$ và ước lượng lợi thế tổng quát \textbf{GAE}~\cite{schulman2016gae} được tính bởi:
+\begin{equation}
+    \delta_t = r_t + \gamma\,(1 - d_t)\,V_\phi(o_{t+1}^{\text{critic}}) - V_\phi(o_t^{\text{critic}}), \qquad
+    \hat{A}_t = \sum_{l=0}^{N_{\text{steps}} - 1 - t} (\gamma \lambda)^l\,\delta_{t+l}
+    \label{eq:gae}
+\end{equation}
+trong đó $d_t \in \{0, 1\}$ là cờ kết thúc chu kỳ và $\lambda = 0.95$ cân bằng giữa độ chệch và phương sai. Mạng chính sách được cập nhật bằng hàm mục tiêu cắt xén tỷ số xác suất $r_t(\theta) = \frac{\pi_\theta(a_t \mid o_t^{\text{actor}})}{\pi_{\theta_{\text{old}}}(a_t \mid o_t^{\text{actor}})}$ kết hợp thưởng Entropy $\mathcal{H}(\pi_\theta)$:
+\begin{equation}
+    \mathcal{L}^{\text{PPO}}(\theta) = \hat{\mathbb{E}}_t \Big[ \min\!\big(r_t(\theta)\hat{A}_t,\; \text{clip}(r_t(\theta), 1 - \epsilon, 1 + \epsilon)\hat{A}_t\big) + c_{\text{ent}}\,\mathcal{H}\big(\pi_\theta(\cdot \mid o_t^{\text{actor}})\big) \Big]
+    \label{eq:ppo_clip}
+\end{equation}
+Thay vì giảm tốc độ học tuyến tính theo thời gian dễ làm chậm khả năng thích nghi khi chuyển sang giai đoạn mở kẹp ở nửa sau quá trình học, tốc độ học $\eta$ được điều chỉnh động (\texttt{schedule = "adaptive"}) nhằm duy trì phân kỳ Kullback--Leibler kỳ vọng xoay quanh ngưỡng $\text{KL}_{\text{target}} = 0.012$: nếu $\text{KL} > 2.0\,\text{KL}_{\text{target}}$ thì giảm $\eta \leftarrow \eta / 1.5$; nếu $\text{KL} < 0.5\,\text{KL}_{\text{target}}$ thì tăng $\eta \leftarrow 1.5\,\eta$. Toàn bộ siêu tham số huấn luyện được cố định theo Bảng~\ref{tab:ppo_hyperparams}.
+
+\begin{table}[H]
+\centering
+\caption{Cấu hình kiến trúc mạng nơ-ron và siêu tham số thuật toán Asymmetric PPO (\texttt{rsl\_rl}).}
+\label{tab:ppo_hyperparams}
+\small
+\renewcommand{\arraystretch}{1.18}
+\begin{tabularx}{\textwidth}{L{4.8cm} C{3.4cm} Y}
+\toprule
+\rowcolor{TableHeader}
+\textbf{Siêu tham số} & \textbf{Giá trị cài đặt} & \textbf{Vai trò kỹ thuật trong huấn luyện} \\
+\midrule
+Kiến trúc mạng Actor \& Critic & MLP $[256, 256, 128]$, ELU & Hàm kích hoạt ELU trơn khả vi, tránh hiện tượng chết nơ-ron ở miền âm. \\
+\rowcolor{RowAlt}
+Chuẩn hóa quan sát đầu vào & \texttt{obs\_normalization = True} & Chuẩn hóa trực tuyến trung bình $0$, phương sai $1$ cho cả $47$/$50$ và $57$/$60$ chiều. \\
+Độ lệch chuẩn khám phá khởi tạo & $\sigma_0 = 0.80$, \texttt{clip\_actions} $= 2.5$ & Đủ rộng để khám phá cả vùng đóng và mở kẹp ở các vòng lặp đầu. \\
+\rowcolor{RowAlt}
+Cỡ lô dữ liệu mỗi vòng lặp & $1024 \times 32 = 65{,}536$ bước & Phủ đầy đồng thời mọi vùng không gian làm việc, triệt tiêu nhiễu gradient. \\
+Số epoch \& Mini-batches & $5\text{ epochs} \times 4\text{ mini-batches}$ & Mỗi mini-batch chứa $16{,}384$ mẫu chuyển tiếp cập nhật trên GPU. \\
+\rowcolor{RowAlt}
+Tốc độ học \& Ngưỡng KL đích & $\eta_0 = 3 \times 10^{-4}$, $\text{KL}^* = 0.012$ & Co giãn bước nhảy gradient tự động khi chính sách chuyển sang pha mới. \\
+Hệ số cắt PPO \& Hệ số chiết khấu & $\epsilon = 0.20,\; \gamma = 0.99,\; \lambda = 0.95$ & Tầm nhìn hiệu dụng $\sim 100$ bước ($2.0\text{ s}$), bao trọn chu trình gắp--xoay--nhả. \\
+\rowcolor{RowAlt}
+Hệ số Entropy \& Chuẩn Gradient & $c_{\text{ent}} = 0.004$, $\|\nabla\|_{\max} = 1.0$ & Ngăn chặn nổ đạo hàm khi tiếp xúc cứng giữa ngón kẹp và mặt bàn. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Học chương trình ngược tự thích nghi (Performance-Gated Reverse Curriculum)}
+Trong giai đoạn đầu huấn luyện khi chính sách khởi tạo ngẫu nhiên chưa biết cách gắp vật từ băng tải, mạng Critic hoàn toàn chưa từng quan sát thấy các trạng thái ở vùng bàn đích $+Y$ (Stage 4 và Stage 5). Để ``gieo mầm'' sớm bề mặt giá trị $V_\phi$ tại vùng đích mà không làm sai lệch phân phối kiểm định thực tế, chúng em cài đặt cơ chế \textbf{Khởi tạo hỗn hợp đảo ngược tự thích nghi} (\texttt{reset\_pnp\_episode\_mixed\_curriculum}):
+\begin{itemize}[leftmargin=1.5em,itemsep=3pt,topsep=3pt]
+    \item Ban đầu, một tỷ lệ nhỏ $p_{\text{rev},0} = 15\%$ số môi trường khi reset được đặt sẵn khối phôi nằm trong hai má kẹp đang đóng ở phía trên vùng bàn đích $+Y$ (độ cao ngẫu nhiên $+0.5\text{ cm}$ đến $+11\text{ cm}$), cấu hình 7 khớp tay được tính tức thời trên GPU bằng bộ giải động học ngược giải tích kết hợp lặp Newton 8 bước (\texttt{solve\_franka\_topdown\_ik}). Phần còn lại $85\%$ số môi trường xuất phát bình thường từ băng chuyền $+X$ (\textit{Forward Episode}).
+    \item Tỷ lệ hỗ trợ $p_{\text{rev}}$ \textbf{tự động suy giảm tuyến tính về $0\%$} dựa trên trung bình trượt hàm mũ của tỷ lệ hoàn thành chu trình thuận ($\text{EMA}_{\text{fwd}}$, hệ số làm mượt $\alpha = 0.02$):
+    \begin{equation}
+        p_{\text{rev}} = p_{\text{rev},0} \cdot \text{clamp}\!\left(1.0 - \frac{\text{EMA}_{\text{fwd}}}{0.55},\; 0.0,\; 1.0\right)
+        \label{eq:rev_curriculum}
+    \end{equation}
+    Ngay khi tỷ lệ thành công chu trình thuận vượt mốc $55\%$, $p_{\text{rev}}$ triệt tiêu hoàn toàn về $0.00$, đảm bảo mô hình cuối cùng được huấn luyện và đánh giá trên \textbf{$100\%$ chu trình xuất phát thật từ băng tải}. Đặc biệt, ở Bài toán B (băng chuyền động), trong số các chu trình thuận còn có $35\%$ số môi trường xuất phát với cánh tay đang nằm ở phía băng tải ra $+Y$ (vừa đặt xong kiện hàng trước) để buộc robot học phản xạ quay vòng liên tục giữa các ca gắp nối tiếp.
+\end{itemize}
+
+\subsection{Bộ lọc kiểm định kẹp vật lý 4 điều kiện và Điều hòa tách biệt ngón kẹp}
+Một sai lầm phổ biến trong thiết kế hàm thưởng thao tác là đánh giá trạng thái ``đã kẹp vật'' chỉ dựa trên khoảng cách $\|p_{\text{tcp}} - p_{\text{cube}}\|_2 < \delta$. Điều kiện đơn giản này cho phép robot lách luật bằng cách áp mặt ngoài của má kẹp vào sườn khối lập phương để nhận thưởng. Để khắc phục triệt để, hàm kiểm định \texttt{check\_is\_grasped} yêu cầu thỏa mãn đồng thời \textbf{bốn ràng buộc hình học -- điều khiển}:
+\begin{equation}
+    \texttt{is\_grasped} \iff \big(\|p_{\text{tcp}} - p_{\text{cube}}\|_2 < 0.042\text{ m}\big) \;\land\; (\cos\theta_{\text{opp}} < -0.50) \;\land\; \big(w_{\text{finger}} \in (w_{\min}, w_{\max})\big) \;\land\; (a_7 < 0)
+    \label{eq:check_grasped}
+\end{equation}
+trong đó $\cos\theta_{\text{opp}} = \frac{(p_L - p_{\text{cube}}) \cdot (p_R - p_{\text{cube}})}{\|p_L - p_{\text{cube}}\|_2\,\|p_R - p_{\text{cube}}\|_2} < -0.50$ bắt buộc hai đầu ngón trái $p_L$ và phải $p_R$ nằm đối xứng qua tâm khối vật (góc kẹp mở $> 120^\circ$); khoảng mở hợp lệ $(w_{\min}, w_{\max}) = (d_{\text{cube}} - 0.010,\; 1.45\,d_{\text{cube}})$ loại bỏ cả trường hợp bóp kẹp trượt vào khoảng không ($w_{\text{finger}} \approx 0$) lẫn trường hợp mở toang kẹp chụp hờ ($w_{\text{finger}} > 6.5\text{ cm}$); và ràng buộc $a_7 < 0$ đảm bảo mạng chính sách thực sự phát lệnh duy trì lực kẹp chủ động.
+
+Song song đó, hàm phạt điều hòa chuyển động $R_{\text{reg}}$ được áp thống nhất cho tất cả các phương pháp với nguyên tắc \textbf{tách biệt hoàn toàn ngón kẹp khỏi phạt đạo hàm hành động}:
+\begin{equation}
+    R_{\text{reg}}(s_t, a_t) = 0.003\,\|a_{t,0:6} - a_{t-1,0:6}\|_2^2 + 0.0005\,\|\dot{q}_{0:6}\|_2^2 + 0.002\,\|q_{4:6} - q_{4:6}^{\text{default}}\|_2^2 + 5.0\,\mathbb{I}_{\text{fail}}
+    \label{eq:regularization}
+\end{equation}
+Nhờ loại bỏ thành phần $a_{t,7}$ khỏi số hạng đầu tiên (\texttt{arm\_action\_rate\_l2}), cánh tay 7 bậc tự do vận hành êm ái không rung giật, trong khi cơ cấu kẹp vẫn được tự do chuyển trạng thái đóng/mở tức thời mà không chịu bất kỳ lực cản phạt nào; đồng thời số hạng \texttt{arm\_nullspace\_posture\_l2} giữ ba khớp cổ tay \texttt{panda\_joint5..7} tránh rơi vào điểm kỳ dị khóa khớp (\textit{Gimbal / Joint-Limit Lock}) trong suốt quá trình xoay ngang $90^\circ$.
+
+% ==============================================================================
+% MỤC 4: CÁC PHƯƠNG PHÁP THIẾT KẾ HÀM THƯỞNG, NHƯỢC ĐIỂM VÀ HƯỚNG CẢI THIỆN
+% ==============================================================================
+\section{Các phương pháp thiết kế hàm thưởng, Nhược điểm và Hướng cải thiện tuần tự}
+\label{sec:methods}
+
+Mục này trình bày tiến trình phát triển có tính nhân quả xuyên suốt bốn phương pháp thiết kế hàm thưởng: bắt đầu từ mô hình cộng tuyến tính kinh điển trong văn liệu học máy, phân tích nguyên nhân toán học khiến nó thất bại, thiết kế bản cải tiến trung gian để kiểm chứng giả thuyết, tiến tới kiến trúc Bậc thang Ghi đè Đơn điệu đề xuất và cuối cùng mở rộng sang miền động học băng chuyền chạy liên tục.
+
+% ------------------------------------------------------------------------------
+\subsection{Phương pháp 1: Hàm thưởng Cộng tích lũy tự do (Unconstrained Linear Additive)}
+\label{subsec:method1}
+
+\subsubsection{Mô tả toán học và Cơ sở lựa chọn bộ trọng số}
+Theo cách tiếp cận phổ biến nhất trong thiết kế hàm thưởng đa mục tiêu (\textit{Multi-term Linear Scalarization}), chu trình Pick-and-Place được phân rã thành sáu mục tiêu con độc lập ánh xạ chuẩn hóa về miền $[0, 1]$ và cộng tuyến tính xuyên suốt toàn bộ $250$ bước của chu kỳ (\texttt{Isaac-Franka-PnP-Additive-v0}):
+\begin{equation}
+\begin{aligned}
+    R_{\text{add}}(s_t, a_t) &= w_1\,r_{\text{reach}} + w_2\,r_{\text{pre\_open}} + w_3\,r_{\text{grasp}} + w_4\,r_{\text{lift}} + w_5\,r_{\text{to\_target}} + w_6\,r_{\text{release}} - R_{\text{reg}} \\
+    &= 1.0\,r_{\text{reach}} + 0.35\,r_{\text{pre\_open}} + 1.5\,r_{\text{grasp}} + 1.5\,r_{\text{lift}} + 3.0\,r_{\text{to\_target}} + 2.0\,r_{\text{release}} - R_{\text{reg}}
+\end{aligned}
+\label{eq:method1_full}
+\end{equation}
+trong đó các hàm thành phần sử dụng cùng hạt nhân khoảng cách và cùng bộ kiểm định kẹp vật lý với phương pháp đề xuất để đảm bảo so sánh công bằng tuyệt đối:
+\begin{equation}
+\begin{aligned}
+    r_{\text{reach}} &= \big(1 - \tanh(5.0\,\|p_{\text{tcp}} - p_{\text{anchor}}\|_2)\big)\cos^2\theta_{\text{tilt}}, &\quad
+    r_{\text{pre\_open}} &= \mathbb{I}_{\|p_{\text{tcp}} - p_{\text{cube}}\|_2 > 0.025}\,\frac{w_{\text{finger}}}{0.08}, \\
+    r_{\text{grasp}} &= \mathbb{I}_{\text{grasped}}, &\quad
+    r_{\text{lift}} &= \text{clamp}\!\left(\frac{z_{\text{cube}} - z_{\text{pick}}}{0.10},\; 0,\; 1\right), \\
+    r_{\text{to\_target}} &= 1 - \tanh\!\big(3.0\,\|p_{\text{cube}} - p_{\text{target}}\|_2\big), &\quad
+    r_{\text{release}} &= \mathbb{I}_{\text{at\_target}}\!\left(0.4\,r_{\text{static}} + 0.6\,\mathbb{I}_{\neg\text{grasped}}\frac{w_{\text{finger}}}{0.08}\right).
+\end{aligned}
+\label{eq:method1_terms}
+\end{equation}
+
+Để tránh việc gán trọng số tùy tiện, bộ hệ số $(w_1, \dots, w_6)$ trong công thức~\eqref{eq:method1_full} được chuẩn hóa trực tiếp từ tài liệu gốc của NVIDIA Isaac Lab kết hợp phân tích cân bằng tổng điểm tiềm năng như tổng hợp tại Bảng~\ref{tab:additive_weights}. Cụ thể, tổng điểm thưởng tối đa trên một bước là $\sum_{i=1}^6 w_i = 9.35\text{ điểm/bước}$, tương đương thang điểm trần $10.0\text{ điểm/bước}$ của hàm bậc thang đề xuất.
+
+\begin{table}[H]
+\centering
+\caption{Cơ sở thiết lập bộ trọng số chuẩn hóa của Phương pháp 1 (\textit{Unconstrained Linear Additive}).}
+\label{tab:additive_weights}
+\small
+\renewcommand{\arraystretch}{1.18}
+\begin{tabularx}{\textwidth}{L{2.8cm} C{1.5cm} C{1.6cm} Y}
+\toprule
+\rowcolor{TableHeader}
+\textbf{Thành phần} & \textbf{Miền giá trị} & \textbf{Trọng số $w_i$} & \textbf{Cơ sở chuẩn hóa từ tài liệu chuẩn và vai trò điều khiển} \\
+\midrule
+$r_{\text{reach}}$ & $[0, 1]$ & $1.00$ & Tương đương trọng số dẫn đường chuẩn của \texttt{Isaac-Lift-Cube-Franka-v0}, kéo TCP tiếp cận phôi từ trên xuống. \\
+\rowcolor{RowAlt}
+$r_{\text{pre\_open}}$ & $[0, 1]$ & $0.35$ & Khớp chính xác biên độ thưởng mở kẹp $0.35$ của hàm bậc thang, ngăn robot khép sẵn ngón kẹp đâm vào đỉnh khối vật. \\
+$r_{\text{grasp}}$ & $\{0, 1\}$ & $1.50$ & Cao hơn $r_{\text{pre\_open}}$ gấp $4.3$ lần để về mặt lý thuyết tĩnh, kẹp vật ($1.50$) có lợi hơn giữ kẹp mở ($0.35$). \\
+\rowcolor{RowAlt}
+$r_{\text{lift}}$ & $[0, 1]$ & $1.50$ & Khuyến khích nhấc phôi vượt cao độ $10\text{ cm}$ (trên thành bàn đích $8.12\text{ cm}$). \\
+$r_{\text{to\_target}}$ & $[0, 1]$ & $3.00$ & Trọng số dẫn đường chính tới ô đặt hàng (chuẩn hóa tỷ lệ $3:1$ so với $r_{\text{reach}}$, tương đương tỷ lệ $16.0 : 5.0$ trong Isaac Lab Lift). \\
+\rowcolor{RowAlt}
+$r_{\text{release}}$ & $[0, 1]$ & $2.00$ & Phần thưởng giải phóng vật tại vùng đích, lớn hơn $w_3 = 1.50$ với kỳ vọng bù đắp khi nhả vật. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsubsection{Phân tích nhược điểm của Phương pháp 1}
+Dù bộ trọng số trên thoạt nhìn rất hợp lý khi xét riêng lẻ từng số hạng, việc cho phép cả 6 thành phần cộng dồn tự do ở mọi thời điểm tạo ra \textbf{ba khuyết tật cấu trúc nghiêm trọng}:
+\begin{enumerate}[leftmargin=1.6em,itemsep=3pt,topsep=3pt]
+    \item \textbf{Trường gradient xuyên vách bàn và bẫy ``chụp lồng rê vật''}: Thành phần có trọng số lớn nhất $3.0\,r_{\text{to\_target}}$ kích hoạt $100\%$ ngay từ bước $t = 0$ khi viên gạch còn nằm bệt trên băng tải ($z_{\text{cube}} = 2.01\text{ cm}$). Các mặt đẳng trị hình cầu quanh tâm bàn đích $p_{\text{target}}$ tạo ra một vector lực đạo hàm $-\nabla_{p_{\text{cube}}} \|p_{\text{cube}} - p_{\text{target}}\|_2$ kéo viên gạch đi theo đường chim bay chéo thấp, đâm thẳng vào sườn bàn đích cao $8.12\text{ cm}$. Để thu hoạch phần thưởng $3.0\,r_{\text{to\_target}}$ nhanh nhất mà không cần tốn hàng chục bước học căn tâm bóp kẹp, mạng PPO giữ ngón kẹp mở (ăn sẵn $+0.35\,r_{\text{pre\_open}}$), úp bàn tay chụp lồng quanh khối gỗ rồi gạt trượt khối gỗ dọc băng tải cho tới khi viên gạch đụng kịch vào thành dọc của bàn đích.
+    \item \textbf{Khóa cứng tại chân vách bàn bởi $r_{\text{reach}}$}: Ngay khi viên gạch bị kẹt dưới chân thành bàn, nếu cánh tay nhấc đầu kẹp lên cao để vượt qua mặt bàn thì viên gạch không được kẹp chặt sẽ nằm lại bên dưới, làm khoảng cách $\|p_{\text{tcp}} - p_{\text{cube}}\|_2$ tăng vọt và đánh mất phần thưởng $1.0\,r_{\text{reach}}$. Hậu quả là cánh tay đứng ghì sát mép bàn đến hết $250$ bước.
+    \item \textbf{Xung đột đóng--mở ngay cả khi giả sử tới được đích}: Giả sử bằng cách nào đó robot mang được vật tới tâm ô đích: khi giữ chặt kẹp (\texttt{is\_grasped = True}), robot nhận $w_1 + w_3 + w_4 + w_5 + 0.4\,w_6 = 1.0 + 1.5 + 0.81 + 3.0 + 0.8 = 7.11\text{ điểm/bước}$. Nếu mở kẹp nhả vật và rút tay lên cao $+8\text{ cm}$, robot mất sạch $w_3 = 1.50$ và sụt $w_1\,r_{\text{reach}}$ từ $1.00$ xuống $0.62$, trong khi chỉ thu thêm $0.6\,w_6 = 1.20$, khiến tổng điểm giảm xuống $6.43\text{ điểm/bước}$ (âm $-0.68\text{ điểm/bước}$).
+\end{enumerate}
+
+\subsubsection{Hướng cải thiện từ Phương pháp 1 sang Phương pháp 2}
+Nguyên nhân trực tiếp khiến robot lùa vật đâm vào thành bàn ở Phương pháp 1 là do các giai đoạn sau ($r_{\text{lift}}, r_{\text{to\_target}}, r_{\text{release}}$) được mở khóa quá sớm khi điều kiện tiên quyết của giai đoạn trước chưa hoàn thành. Do đó, hướng cải thiện tự nhiên đầu tiên là \textbf{áp dụng cơ chế khóa tuần tự các pha tương lai (\textit{Sequential Future-Phase Gating})}: mọi phần thưởng nhấc vật và đưa vật tới đích phải bị khóa cứng bằng $0$ chừng nào $\texttt{is\_grasped} = \texttt{False}$, và bản thân phần thưởng đưa vật sang bàn bên cũng chỉ mở dần sau khi khối vật đã được nhấc vượt khỏi mặt băng tải.
+
+% ------------------------------------------------------------------------------
+\subsection{Phương pháp 2: Hàm thưởng Cộng có khóa pha tương lai (Sequentially Gated Cumulative)}
+\label{subsec:method2}
+
+\subsubsection{Mô tả toán học}
+Thực hiện đúng hướng cải thiện trên, Phương pháp 2 (\texttt{Isaac-Franka-PnP-Gated-Additive-v0}) sử dụng chính xác các công thức thành phần tinh chỉnh (bao gồm độ dốc nâng $\tanh(22h)$, cổng nâng \texttt{transport\_gate} và điểm mốc trên cao \texttt{waypoint\_pos}) và khóa chặt mọi pha tương lai chưa đạt về $0$, nhưng \textbf{vẫn giữ phép cộng tích lũy đối với các pha đã mở khóa}:
+\begin{equation}
+\begin{aligned}
+    R_{\text{gated}}(s_t, a_t) &= r_{\text{st1}}(s_t, a_t) + \mathbb{I}_{\text{grasped}}\,r_{\text{st2}}(s_t) + \mathbb{I}_{\text{grasped}}\,g_{\text{trans}}(h)\,r_{\text{st3}}(s_t) \\
+    &\quad + \mathbb{I}_{\text{at\_target}}\,r_{\text{st4}}(s_t, a_t) + \mathbb{I}_{\text{released\_cleanly}}\,r_{\text{st5}}(s_t) - R_{\text{reg}}
+\end{aligned}
+\label{eq:method2_full}
+\end{equation}
+trong đó $g_{\text{trans}}(h) = \text{clamp}\!\big(\frac{h - 0.015}{0.045}, 0, 1\big)$ khóa hoàn toàn phần thưởng vận chuyển ngang khi độ cao nhấc $h = z_{\text{cube}} - z_{\text{pick}} \le 1.5\text{ cm}$. Như vậy, tại bước khởi đầu khi chưa kẹp vật, $r_{\text{st2}} = r_{\text{st3}} = r_{\text{st4}} = r_{\text{st5}} = 0$; hành vi đẩy trượt viên gạch dọc mặt băng tải không sinh ra bất kỳ điểm thưởng vận chuyển nào.
+
+\subsubsection{Ưu điểm đạt được và Nhược điểm chí mạng (Hố sụt Reward Cliff)}
+Về mặt tích cực, cơ chế khóa pha tương lai đã \textbf{xóa sổ hoàn toàn bẫy chụp lồng rê vật vào mép bàn}: mạng PPO nhanh chóng học được cách mở kẹp tiếp cận từ trên xuống, bóp chặt hai má kẹp đối xứng, nhấc bổng khối vật theo đường cầu vượt qua thành bàn cao $8.12\text{ cm}$ và đưa khối vật vào đúng ô đích màu xanh trên bàn $+Y$.
+
+Tuy nhiên, Phương pháp 2 bộc lộ một \textbf{nhược điểm chí mạng ở giai đoạn kết thúc} do các pha quá khứ vẫn tiếp tục được tính toán động trong tổng cộng dồn~\eqref{eq:method2_full}. Hãy xét trạng thái khối lập phương đã nằm tĩnh tại đúng tâm ô đích ($\texttt{at\_target\_zone} = \texttt{True}$, $r_{\text{static}} \approx 1.0$, $h = 0.0812\text{ m}$):
+\begin{itemize}[leftmargin=1.5em,itemsep=3pt,topsep=3pt]
+    \item \textbf{Phương án giữ chặt ngón kẹp ($a_7 < 0 \Rightarrow \texttt{is\_grasped} = \texttt{True}$)}: Cả bốn thành phần đầu cùng dương: $r_{\text{st1}} \approx 2.20$, $r_{\text{st2}} \approx 2.03$, $r_{\text{st3}} \approx 1.65$, và phần thưởng giảm tốc tĩnh của Stage 4 đóng góp $1.45\,r_{\text{static}} \approx 1.45$. Tổng phần thưởng mỗi bước đạt cực đại cao ngất ngưởng:
+    \begin{equation}
+        R_{\text{gated}}\big|_{\text{ngậm vật tại đích}} = 2.20 + 2.03 + 1.65 + 1.45 = \mathbf{7.33\text{ điểm/bước}}.
+    \end{equation}
+    \item \textbf{Phương án mở ngón kẹp nhả vật ($a_7 \ge 0 \Rightarrow \texttt{is\_grasped} = \texttt{False}$)}: Ngay tại bước thời gian mở ngón kẹp, cờ $\mathbb{I}_{\text{grasped}}$ lật về $0$, đánh sập tức thời cả $r_{\text{st2}}$ lẫn $r_{\text{st3}}$ về $0.00$; đồng thời ngón kẹp mở rộng làm $r_{\text{st1}}$ giảm về $1.65$. Dù robot nhận thêm phần thưởng mở kẹp $+1.40\,r_{\text{ungrasp}} \approx 1.08$ (và tối đa $+0.90$ nếu rút tay lên cao, nhưng rút tay lại kéo $r_{\text{st1}}$ tụt tiếp xuống $1.10$), tổng phần thưởng tại khoảnh khắc nhả vật rơi thẳng đứng xuống:
+    \begin{equation}
+        R_{\text{gated}}\big|_{\text{vừa mở kẹp}} \approx 1.65 + 0.00 + 0.00 + (1.45 + 1.08) = \mathbf{4.18\text{ điểm/bước}} \quad (\Delta R = \mathbf{-3.15\text{ điểm/bước}}!).
+    \end{equation}
+\end{itemize}
+
+Thay vào phương trình sai số TD~\eqref{eq:gae}, một hố sụt $\Delta R = -3.15\text{ điểm/bước}$ kéo dài suốt toàn bộ số bước còn lại của chu kỳ tạo ra lợi thế ước lượng $\hat{A}_t \ll 0$ cực lớn cho mọi hành động $a_7 \ge 0$ tại vùng đích. Gradient PPO~\eqref{eq:ppo_clip} lập tức đẩy trung bình phân phối hành động kẹp $\mu_{\theta,7}$ trôi sâu về miền âm và co hẹp độ lệch chuẩn $\sigma_7$, biến trạng thái ``ôm chặt vật đứng bất động tại đích'' thành một hố hút không thể thoát ra. Nói cách khác: ngay cả khi cố tăng trọng số $r_{\text{st4}}$ và $r_{\text{st5}}$ lên thật cao để bù đắp hố sụt, ở giai đoạn rút đầu kẹp lên cao $+8\text{ cm}$ rời xa vật (Stage 5), số hạng $r_{\text{st1}}$ vẫn đóng vai trò như một sợi dây cao su kéo ngược TCP cắm đầu trở lại khối vật vừa đặt.
+
+\subsubsection{Hướng cải thiện triệt để sang Phương pháp 3}
+Phân tích toán học của Phương pháp 1 và Phương pháp 2 dẫn đến một định lý thiết kế mang tính quyết định cho các chuỗi thao tác có hành vi đảo chiều:
+\begin{quote}
+\itshape Để một giai đoạn sau có thể thực hiện hành động ngược chiều với giai đoạn trước mà không chịu lực cản đạo hàm và không rơi xuống hố sụt phần thưởng, các giai đoạn tương lai chưa mở khóa phải bằng $0$, \textbf{đồng thời các giai đoạn quá khứ đã hoàn thành bắt buộc phải ngưng tính toán động và được đông cứng thành một hằng số điểm sàn bất biến $C_{k-1}$}.
+\end{quote}
+
+% ------------------------------------------------------------------------------
+\subsection{Phương pháp 3 (Đề xuất): Hàm thưởng Bậc thang Ghi đè Đơn điệu (Strictly Monotonic Staged Override)}
+\label{subsec:method3}
+
+\subsubsection{Nguyên lý toán học tổng quát}
+Từ nguyên lý trên, chúng em xây dựng kiến trúc \textbf{Hàm thưởng Bậc thang Ghi đè Đơn điệu} (\texttt{Isaac-Franka-PnP-Rotate-v0}) phân hoạch không gian trạng thái--hành động thành $K = 5$ giai đoạn nối tiếp thông qua hệ thống cổng điều kiện nhị phân lồng nhau $G_1 \supset G_2 \supset \dots \supset G_K$ được thực thi hoàn toàn bằng phép toán tensor song song \texttt{torch.where} trên GPU:
+
+\begin{tcolorbox}[colback=SoftGreen,colframe=SuccessGreen,boxrule=0.7pt,arc=3pt,left=10pt,right=10pt,top=7pt,bottom=7pt]
+\textbf{Định nghĩa Hàm thưởng Bậc thang Ghi đè Đơn điệu:} Tại bước thời gian $t$, nếu hệ thống đang ở giai đoạn cao nhất được mở khóa là $k \in \{1, \dots, K\}$ (tức $G_k(s_t, a_t) = 1$ và $G_{k+1}(s_t, a_t) = 0$), phần thưởng tức thời được xác định bởi:
+\begin{equation}
+    R_{\text{staged}}(s_t, a_t) = \underbrace{C_{k-1}}_{\substack{\text{Điểm sàn cố định bảo lưu} \\ \text{toàn bộ giai đoạn } 1..k-1}} + \underbrace{r_k(s_t, a_t)}_{\substack{\text{Hàm dẫn đường trơn} \\ \text{của riêng giai đoạn } k}} + \underbrace{0}_{\substack{\text{Toàn bộ giai đoạn} \\ \text{tương lai } k+1..K}} - R_{\text{reg}}(s_t, a_t)
+    \label{eq:staged_master}
+\end{equation}
+thỏa mãn điều kiện \textbf{đơn điệu nghiêm ngặt tại mọi biên chuyển pha}:
+\begin{equation}
+    C_0 = 0, \qquad \sup_{(s,a) \in \text{Stage } k} \big[C_{k-1} + r_k(s, a)\big] < C_k, \qquad \forall k \in \{1, \dots, K-1\}.
+    \label{eq:monotonic_condition}
+\end{equation}
+\end{tcolorbox}
+
+Cấu trúc~\eqref{eq:staged_master}--\eqref{eq:monotonic_condition} sở hữu hai tính chất giải tích quan trọng:
+\begin{enumerate}[leftmargin=1.6em,itemsep=2pt,topsep=2pt]
+    \item \textbf{Triệt tiêu tuyệt đối nhiễu chéo đạo hàm (\textit{Zero Cross-Stage Gradient Interference})}: Vì $\nabla_{s_t, a_t} C_{k-1} \equiv \mathbf{0}$ và đạo hàm các pha tương lai cũng bằng $\mathbf{0}$, vector đạo hàm dẫn đường tại giai đoạn $k$ chỉ phụ thuộc duy nhất vào $\nabla r_k(s_t, a_t)$. Khi robot đang ở Stage 5 (rút đầu kẹp rời xa vật), $r_1$ đã được thay thế hoàn toàn bởi hằng số nằm trong $C_4 = 9.10$, nên không còn bất kỳ lực hút nào kéo đầu kẹp quay lại khối lập phương.
+    \item \textbf{Loại bỏ triệt để cả Reward Cliff lẫn bẫy đứng lì (\textit{Anti-Camping Gap})}: Nhờ bất đẳng thức nghiêm ngặt $\sup(C_{k-1} + r_k) < C_k$, mỗi bước chuyển sang giai đoạn kế tiếp luôn tạo ra một bước nhảy phần thưởng dương ($\Delta R > 0$). Ngược lại, khoảng nhảy tại thời điểm vừa bóp kẹp trên mặt bàn từ cuối Stage 1b ($\max = 2.20$) sang sàn Stage 2 ($C_1 = 2.25$) được thiết kế cố ý rất nhỏ ($+0.05\text{ điểm}$) để ngăn robot bóp kẹp rồi đứng lì trên băng tải hưởng điểm miễn phí — muốn tăng điểm mạnh từ $2.25 \rightarrow 5.85$, robot bắt buộc phải nhấc bổng khối vật lên cao.
+\end{enumerate}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{fig2_reward_cliff_3way.png}
+    \caption{Đối chiếu trực tiếp diễn biến phần thưởng theo thời gian giữa hai cơ chế xử lý các pha quá khứ: \textbf{(a)} Phương pháp 2 cộng dồn pha cũ bị sụt hố $-3.15\text{ điểm}$ ngay bước $196$ khi mở kẹp; \textbf{(b)} Phương pháp 3 đóng băng điểm quá khứ thành các hằng số bậc thang ($C_1 = 2.25$, $C_{\text{target}} = 6.10$, $C_{\text{release}} = 9.10$), đảm bảo đường phần thưởng tăng đơn điệu nghiêm ngặt xuyên suốt từ $0 \rightarrow 10$.}
+    \label{fig:cliff_vs_staged}
+\end{figure}
+
+\subsubsection{Đối chiếu lý thuyết với Phương pháp Thế năng (Potential-Based Reward Shaping -- PBRS)}
+Trong lý thuyết Học tăng cường kinh điển, Ng, Harada và Russell (1999)~\cite{ng1999policy} đã chứng minh \textbf{Định hình thưởng dựa trên Thế năng (PBRS)}: nếu cộng vào phần thưởng gốc thưa $R_0$ một lượng vi phân thế năng $F(s_t, s_{t+1}) = \gamma\,\Phi(s_{t+1}) - \Phi(s_t)$ với $\Phi(s)$ là hàm thế năng đo mức độ tiến gần mục tiêu hoàn thành, thì tập chính sách tối ưu $\pi^*$ được bảo toàn bất biến do chuỗi vi phân tự triệt tiêu dạng ống lồng (\textit{Telescoping Sum}). Nếu chọn hàm thế năng chính bằng hàm bậc thang đề xuất $\Phi(s_t) = R_{\text{staged}}(s_t)$, tại sao trong thực tiễn điều khiển liên tục $50\text{ Hz}$ chúng em lại sử dụng trực tiếp mức thế năng trạng thái $R_{\text{staged}}(s_t)$ thay vì sai phân $\gamma\,\Phi(s_{t+1}) - \Phi(s_t)$?
+
+Câu trả lời nằm ở \textbf{Tỷ lệ tín hiệu trên nhiễu (\textit{Signal-to-Noise Ratio -- SNR}) của bộ ước lượng mạng nơ-ron Critic}:
+\begin{itemize}[leftmargin=1.5em,itemsep=3pt,topsep=3pt]
+    \item Ở tần số điều khiển $\Delta t = 0.02\text{ s}$ ($50\text{ Hz}$), ngay cả khi cánh tay di chuyển tốt ở vận tốc $0.15\text{ m/s}$, quãng đường dịch chuyển trong một bước chỉ là $\Delta d = 3\text{ mm}$. Khi đó, lượng vi phân thế năng $\gamma\,\Phi(s_{t+1}) - \Phi(s_t)$ chỉ có biên độ cỡ $\sim 0.005 - 0.02\text{ điểm/bước}$ — nhỏ tương đương sai số xấp xỉ của chính mạng MLP $V_\phi$ và dễ bị lấn át bởi các số hạng phạt điều hòa khớp $R_{\text{reg}}$ cũng như nhiễu va chạm tiếp xúc PhysX. Nếu tay máy tạm dừng vài bước ở vùng đích để chờ vận tốc góc khối vật giảm dần về $0$ trước khi mở kẹp ($\Phi(s_{t+1}) \approx \Phi(s_t)$), tín hiệu PBRS lập tức rơi về âm $(0.99 - 1.0)\Phi(s_t) = -0.01\,\Phi(s_t) < 0$, gây sốt ruột giả tạo thúc ép robot mở kẹp sớm khi vật còn rung.
+    \item Ngược lại, hàm thưởng bậc thang trạng thái $R_{\text{staged}}(s_t) \in [0, 10]$ duy trì biên độ tín hiệu lớn gấp hàng trăm lần nhiễu xấp xỉ. Để tránh bẫy tích lũy Bellman khi dùng thưởng trạng thái dương, điều kiện cần và đủ là \textbf{mỗi tầng sau phải cao hơn hẳn tầng trước} ($C_k > \sup_{\text{Stage } k}[C_{k-1} + r_k]$): khi đó, việc tiến lên tầng $5$ ($10.0\text{ điểm/bước}$) để hưởng trọn phần thời gian còn lại của chu kỳ luôn mang lại tổng giá trị chiết khấu $V^\pi(s_0)$ vượt trội tuyệt đối so với việc dừng lại ở bất kỳ tầng trung gian nào ($2.25$ hay $5.85\text{ điểm/bước}$).
+\end{itemize}
+
+\subsubsection{Cơ sở lựa chọn hạt nhân $\tanh$ và Phân tích chi tiết 5 giai đoạn}
+Để chuyển đổi sai số hình học/vận tốc $e \ge 0$ thành tín hiệu thưởng bị chặn trong $[0, 1]$, Phương pháp 3 sử dụng nhất quán họ hạt nhân định hình trơn của Isaac Lab $K_k(e) = 1 - \tanh(k \cdot e)$ (hoặc $\tanh(k \cdot h)$ cho độ cao nhấc). So với khoảng cách tuyến tính $-e$ (không bị chặn dưới khi vật ở xa) hay bình phương $-e^2$ (đạo hàm bằng $0$ đúng tại tâm đích $\nabla_{e=0}(-e^2) = 0$ khiến robot thiếu lực căn chỉnh milimét cuối), hàm $1 - \tanh(k \cdot e)$ có đạo hàm $\frac{\mathrm{d}}{\mathrm{d}e}[1 - \tanh(ke)] = -k\,\text{sech}^2(ke)$ đạt \textbf{độ dốc cực đại ngay tại tâm $e = 0$} (bằng $-k$), giúp ép sát sai số về cấp độ milimét trong khi vẫn bị chặn an toàn trong $(0, 1]$. Bốn hệ số độ nhạy $k \in \{5.0, 22.0, 3.0, 8.0\}$ được thiết kế chuyên biệt cho quy mô vật lý của từng pha như minh họa trực quan trên Hình~\ref{fig:tanh_stages} và tổng hợp đầy đủ tại Bảng~\ref{tab:staged_weights}.
+
+\begin{table}[H]
+\centering
+\caption{Bảng đặc tả toán học đầy đủ 5 giai đoạn của Hàm thưởng Bậc thang Ghi đè Đơn điệu.}
+\label{tab:staged_weights}
+\small
+\renewcommand{\arraystretch}{1.24}
+\begin{tabularx}{\textwidth}{L{2.15cm} L{3.55cm} C{1.85cm} C{1.85cm} Y}
+\toprule
+\rowcolor{TableHeader}
+\textbf{Giai đoạn} & \textbf{Điều kiện cổng mở khóa $G_k$} & \textbf{Sàn $C_{k-1}$} & \textbf{Miền điểm} & \textbf{Công thức thành phần $r_k(s_t, a_t)$ và Trọng số nội bộ} \\
+\midrule
+\textbf{Stage 1a}\newline Tiếp cận mở kẹp & Mặc định kích hoạt từ đầu chu kỳ ($t = 0$) & $0.00$ & $[0.00, 1.65)$ & $\big[1.30(1 - \tanh 5d_{\text{tcp}}) + 0.35\,\frac{w_{\text{finger}}}{0.08}\big]\cos^2\theta_{\text{tilt}}$, điểm neo $z_{\text{cube}} + 2\text{ mm}$ chống cào mặt băng tải. \\
+\rowcolor{RowAlt}
+\textbf{Stage 1b}\newline Đóng kẹp trong lòng má & Hộp \texttt{in\_jaw\_box}: $\Delta_{xy} < 2.0\text{ cm}$, $|\Delta_z| < 1.6\text{ cm}$, $\cos\theta_{\text{opp}} < -0.55$ & $0.35\cos^2\!\theta_{\text{tilt}}$ & $[1.65, 2.20]$ & Thay $0.35\frac{w}{0.08}$ bằng $0.35 + 0.20\mathbb{I}_{a_7 < 0} + 0.35\mathbb{I}_{a_7 < 0}\,p_{\text{close}}$, tạo cầu nối trơn kích hoạt lệnh bóp kẹp. \\
+\textbf{Stage 2}\newline Nhấc bổng dốc đứng & $\texttt{is\_grasped} = \texttt{True}$ (4 điều kiện vật lý Eq.~\ref{eq:check_grasped}) & $2.25$ & $[2.25, 4.40)$ & $v_{\text{up}} + 1.85\big(0.6\tanh 22h + 0.4\,\text{clamp}(\frac{h}{0.10},0,1)\big)s_{\text{pose}}$, với $s_{\text{pose}} = 0.8 + 0.2\cos^2\theta_{\text{tilt}}$. \\
+\rowcolor{RowAlt}
+\textbf{Stage 3}\newline Xoay $90^\circ$ qua điểm mốc cao & $\texttt{is\_grasped} = \texttt{True}$ và $h > 1.5\text{ cm}$ mở dần cổng $g_{\text{trans}}(h)$ & (gộp cùng St.2) & $[4.25, 5.85)$ & Cộng nối tiếp $+1.65\,g_{\text{trans}}(h)\big(1 - \tanh 3d_{\text{wp}}\big)s_{\text{pose}}$, với $z_{\text{wp}} = z_{\text{target}} + 0.10\text{ m}$ khi $\Delta_{xy} > 6\text{ cm}$. \\
+\textbf{Stage 4}\newline Hãm tĩnh \& Mở kẹp nhả & \texttt{at\_target\_zone}: $\Delta_{xy} < 3.5\text{ cm}$ và $|z_{\text{cube}} - z_{\text{target}}| < 1.6\text{ cm}$ & $6.10$ & $[6.10, 8.95]$ & $1.45\,r_{\text{static}} + 1.40\,\mathbb{I}_{r_{\text{static}} > 0.70}\,r_{\text{ungrasp}}$, trong đó $r_{\text{static}} = 1 - \tanh(8v_{\text{eff}})$ khóa mở kẹp khi còn động năng. \\
+\rowcolor{RowAlt}
+\textbf{Stage 5}\newline Rút thẳng đứng \& Giữ an toàn & {\footnotesize\texttt{is\_released\_cleanly}}: tại đích $\land \neg\text{grasped} \land v_{\text{eff}} < 0.035 \land w > 6.5\text{ cm}$ & $9.10$ & $[9.10, 10.0]$ & $0.90\,\text{clamp}\!\big(\frac{z_{\text{tcp}} - (z_{\text{target}} + 0.02)}{0.08}, 0, 1\big)$, hoàn thành chu trình khi cao độ rút $> 60\%$ ($\sim 6.8\text{ cm}$). \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Chu trình chuyển giao trạng thái \textit{Khởi đầu $\rightarrow$ Quá trình $\rightarrow$ Kết thúc bàn giao} của từng giai đoạn được thiết kế khớp nối khít khao như sau:
+\begin{itemize}[leftmargin=1.5em,itemsep=3pt,topsep=3pt]
+    \item \textbf{Stage 1a \& 1b (Tiếp cận chống cào bàn $\rightarrow$ Bóp kẹp trong lòng má)}: Với hệ số $k_1 = 5.0\text{ m}^{-1}$, hàm $1 - \tanh(5 d_{\text{tcp}})$ có vùng nhạy tích cực trải dài từ khoảng cách $50\text{ cm}$ tới $0\text{ cm}$ (Hình~\ref{fig:tanh_stages}a). Toàn bộ biểu thức nhân với $\cos^2\theta_{\text{tilt}}$ (trong đó $\cos\theta_{\text{tilt}} = \text{clamp}(-z_{\text{eef},z}, 0, 1)$) buộc cổ tay chúc thẳng đứng từ trên xuống trước khi hạ thấp; đồng thời điểm neo đặt cao hơn tâm khối vật $+2\text{ mm}$ ngăn đầu ngón kẹp cắm sượt xuống mặt băng tải. Ngay khi khối vật lọt vào hộp giữa hai má kẹp (\texttt{in\_jaw\_box}), phần thưởng mở kẹp $0.35\,\frac{w_{\text{finger}}}{0.08}$ lập tức chuyển thành hằng số bảo lưu $0.35$ cộng thêm thưởng đóng kẹp $0.20\,\mathbb{I}_{a_7 < 0} + 0.35\,\mathbb{I}_{a_7 < 0}\,p_{\text{close}}$, giúp robot không bị hụt điểm khi thu hẹp độ mở $w_{\text{finger}}$ từ $8\text{ cm}$ xuống $4\text{ cm}$.
+    \item \textbf{Stage 2 \& 3 (Nhấc bổng hai chế độ $\rightarrow$ Cầu vượt chữ $\Pi$ xoay $90^\circ$)}: Ngay khi \texttt{is\_grasped} bật lên \texttt{True}, lệnh \texttt{torch.where} ghi đè Stage 1 bằng sàn $C_1 = 2.25$. Hàm tiến độ nhấc $p_{\text{lift}}(h) = 0.60\tanh(22h) + 0.40\,\text{clamp}(h/0.10, 0, 1)$ kết hợp hạt nhân siêu dốc $k_2 = 22.0\text{ m}^{-1}$ (tạo lực hút cực mạnh kéo vật bứt khỏi ma sát mặt bàn trong $3\text{ cm}$ đầu tiên — Hình~\ref{fig:tanh_stages}b và Hình~\ref{fig:mechanics_dyn}a) với nhánh tuyến tính $40\%$ duy trì lực nâng đều lên tới $10\text{ cm}$, cộng thêm thưởng vận tốc dương hướng lên $v_{\text{up}} \le 0.30$. Song song đó, cổng \texttt{transport\_gate} giữ $r_{\text{transport}} = 0$ khi $h \le 1.5\text{ cm}$ và mở tuyến tính lên $1.0$ tại $h = 6.0\text{ cm}$, ép quỹ đạo đi theo \textbf{đường hầm cầu vượt hình chữ $\Pi$}: phải nhấc thẳng đứng trước rồi mới xoay ngang $90^\circ$ hướng tới điểm mốc lơ lửng $p_{\text{wp}} = (x_{\text{target}}, y_{\text{target}}, z_{\text{target}} + 0.10\text{ m})$ với hạt nhân tầm xa $k_3 = 3.0\text{ m}^{-1}$ (Hình~\ref{fig:tanh_stages}c). Khi sai số ngang thu hẹp dưới $\Delta_{xy} \le 6\text{ cm}$, điểm mốc tự động hạ thẳng đứng xuống mặt bàn $z_{\text{target}}$ để đặt phôi êm ái.
+    \item \textbf{Stage 4 \& 5 (Phanh tĩnh chống nảy $\rightarrow$ Mở kẹp \& Rút thẳng đứng)}: Khi tâm khối vật lọt vào vùng đích \texttt{at\_target\_zone}, toàn bộ Stage 2--3 được đóng băng thành hằng số $C_3 = 6.10$ (cao hơn đỉnh $5.85$ của Stage 3 là $+0.25\text{ điểm}$). Tốc độ tổng hợp $v_{\text{eff}} = \|v_{\text{cube}}\|_2 + 0.2\,\|\omega_{\text{cube}}\|_2$ đưa qua hạt nhân phanh gắt $k_4 = 8.0\text{ s/m}$ (Hình~\ref{fig:tanh_stages}d). Điều kiện khóa $\mathbb{I}_{r_{\text{static}} > 0.70}$ bắt buộc $v_{\text{eff}} < 0.11\text{ m/s}$ mới cho phép nhận phần thưởng mở kẹp $1.40\,r_{\text{ungrasp}}$, triệt tiêu hoàn toàn hành vi ném văng vật khi tay máy đang lao nhanh. Sau khi mở kẹp sạch ($w_{\text{finger}} > 6.5\text{ cm}$, $v_{\text{eff}} < 0.035\text{ m/s}$), Stage 5 ghi đè bằng sàn $C_4 = 9.10$ và thưởng rút thẳng đứng TCP lên cao $+10\text{ cm}$ đạt đỉnh $10.00\text{ điểm/bước}$.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.96\textwidth]{tanh_stages_overview.png}
+    \caption{Đặc tuyến toán học và biên bàn giao của bốn hạt nhân định hình $\tanh$ trong Phương pháp 3: \textbf{(a)} Tiếp cận tầm trung ($k = 5.0$); \textbf{(b)} Lực bứt nhấc siêu dốc tại sát mặt băng tải ($k = 22.0$); \textbf{(c)} Dẫn đường vận chuyển tầm xa xoay $90^\circ$ ($k = 3.0$); và \textbf{(d)} Bộ lọc hãm tĩnh chống quăng ném tại ô đích ($k = 8.0$, ngưỡng mở khóa $r_{\text{static}} > 0.70$).}
+    \label{fig:tanh_stages}
+\end{figure}
+
+% ------------------------------------------------------------------------------
+\subsection{Phương pháp 4 (Mở rộng động học): Thiết kế hàm thưởng cho Băng chuyền chạy liên tục}
+\label{subsec:method4}
+
+\subsubsection{Nhược điểm khi áp dụng trực tiếp hàm thưởng tĩnh lên băng chuyền đang chạy}
+Khi chuyển sang Bài toán B (\texttt{Isaac-Franka-PnP-Dynamic-Conveyor-v0}) nơi băng chuyền cấp phôi trôi liên tục theo trục $+Y$ với vận tốc ngẫu nhiên $v_{\text{belt}} \in [0.06, 0.20]\text{ m/s}$ và không có cảm biến dừng phôi, nếu bê nguyên hàm thưởng tĩnh của Phương pháp 3 vào sử dụng thì nảy sinh \textbf{ba nhược điểm động học}:
+\begin{enumerate}[leftmargin=1.6em,itemsep=2pt,topsep=2pt]
+    \item \textbf{Hiện tượng bám đuôi trễ pha (\textit{Tail-Chasing Lag})}: Do quán tính cơ học của tay máy và độ trễ đáp ứng của bộ điều khiển PD khớp, việc ngắm TCP vào tọa độ tức thời $p_{\text{cube}}(t)$ khiến đầu kẹp luôn hạ xuống chậm hơn vị trí thực của viên gạch một khoảng $\Delta y \approx v_{\text{belt}} \cdot \tau_{\text{lag}}$ ($1.5 - 2.5\text{ cm}$ ở tốc độ nhanh), làm mép sau ngón kẹp đập vào đỉnh sau viên gạch gây lật phôi.
+    \item \textbf{Va quệt trượt tương đối trong lòng má kẹp (\textit{Relative Velocity Shear})}: Khi TCP hạ xuống đứng yên theo phương $Y$ ($v_{\text{tcp},y} \approx 0$) trong khi viên gạch đang trôi với $v_{\text{cube},y} = 0.18\text{ m/s}$, hai má kẹp bóp lại gây ra xung lực cắt ngang làm viên gạch văng chéo khỏi đường băng.
+    \item \textbf{Quệt ngón kẹp vào băng tải ở hành trình quay về}: Sau khi đặt hàng ở băng tải ra $+Y$ và quay ngược $90^\circ$ về băng tải cấp phôi $+X$ để đón kiện hàng mới, đường chim bay ngắn nhất hạ thấp quá sớm dễ làm đầu kẹp quệt ngang vào thành băng chuyền.
+\end{enumerate}
+
+\subsubsection{Ba cải tiến động học trong Phương pháp 4}
+Giữ vững khung xương sống Bậc thang Ghi đè Đơn điệu $[0 \rightarrow 10]$, Phương pháp 4 tích hợp ba cơ chế điều khiển động học chuyên biệt (minh họa đặc tuyến tại Hình~\ref{fig:mechanics_dyn}):
+\begin{enumerate}[leftmargin=1.6em,itemsep=3pt,topsep=3pt]
+    \item \textbf{Điểm ngắm Đón đầu tuyến tính (\textit{Linear Lead-Pursuit} $\tau_{\text{lead}} = 0.12\text{ s}$) kèm Vòng cung chiều về}: Thay vì nhắm vào vị trí hiện tại, Stage 1a dự phóng vị trí mặt phẳng ngang của khối vật trước $6$ bước điều khiển ($0.12\text{ s}$) và tự động giữ độ cao hành trình $+10\text{ cm}$ trên mặt băng tải khi còn ở xa ngoài bán kính $14\text{ cm}$:
+    \begin{equation}
+    \begin{aligned}
+        p_{\text{lead},xy} &= \text{clip}\!\big(p_{\text{cube},xy} + 0.12\,v_{\text{cube},xy}\big), \\
+        z_{\text{reach}} &= \begin{cases}
+            z_{\text{pick}} + 0.10\text{ m}, & \text{nếu } \|p_{\text{tcp},xy} - p_{\text{lead},xy}\|_2 > 0.14\text{ m}, \\
+            z_{\text{cube}} + 0.002\text{ m}, & \text{ngược lại}.
+        \end{cases}
+    \end{aligned}
+    \label{eq:lead_pursuit}
+    \end{equation}
+    Hàm tiếp cận được tính theo khoảng cách tới điểm đón đầu $d_{\text{lead}} = \|p_{\text{tcp}} - (p_{\text{lead},xy}, z_{\text{reach}})\|_2$ với $r_{\text{reach}}^{\text{dyn}} = 1.30\,(1 - \tanh(4.5\,d_{\text{lead}}))$.
+    \item \textbf{Thưởng Đồng tốc đầu kẹp -- vật thể trong lòng má (\textit{In-Jaw Velocity Matching})}: Ngay khi khối vật lọt vào hộp kẹp \texttt{in\_jaw\_box}, Stage 1b bổ sung hạt nhân mũ đánh giá độ khớp vận tốc ngang giữa bàn tay robot $v_{\text{tcp},xy}$ và viên gạch đang trôi $v_{\text{cube},xy}$ (Hình~\ref{fig:mechanics_dyn}b):
+    \begin{equation}
+    \begin{aligned}
+        r_{\text{vel\_match}} &= \exp\!\big(-5.0\,\|v_{\text{tcp},xy} - v_{\text{cube},xy}\|_2\big), \\
+        r_{\text{grip,1b}}^{\text{dyn}} &= 0.35 + 0.15\,r_{\text{vel\_match}} + 0.18\,\mathbb{I}_{a_7 < 0} + 0.27\,\mathbb{I}_{a_7 < 0}\,p_{\text{close}}.
+    \end{aligned}
+    \label{eq:vel_match}
+    \end{equation}
+    Công thức~\eqref{eq:vel_match} dạy cánh tay lướt xuôi theo dòng chảy $+Y$ của băng tải đồng bộ vận tốc với kiện hàng rồi mới siết ngón kẹp và bứt thẳng lên Stage 2 ($C_1^{\text{dyn}} = 2.30$).
+    \item \textbf{Điều kiện kết thúc sớm và phạt bỏ lỡ phôi (\texttt{cube\_missed})}: Bổ sung điều kiện chấm dứt chu kỳ và phạt $-5.0\text{ điểm}$ nếu khối vật trôi vượt khỏi cửa sổ làm việc hạ lưu ($x_{\text{cube}} > 0.25\text{ m} \land y_{\text{cube}} > 0.42\text{ m} \land \neg\texttt{is\_grasped}$), tạo áp lực thời gian buộc robot phải ra quyết định đón gắp dứt khoát ngay trong cửa sổ vàng $y \in [-0.15, +0.25]\text{ m}$.
+\end{enumerate}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{fig4_mechanics_and_dynamic.png}
+    \caption{Cơ chế cơ--động học bên trong Phương pháp 3 và Phương pháp 4: \textbf{(a)} Sự phối hợp giữa đường nhấc hai chế độ ($\tanh 22h$ + tuyến tính) và cổng \texttt{transport\_gate} chỉ mở khóa xoay ngang khi độ cao nhấc vượt $1.5 \rightarrow 6.0\text{ cm}$; \textbf{(b)} Hai đặc tuyến vận tốc trái ngược ở đầu và cuối chu trình của Phương pháp 4 — lướt đồng tốc $r_{\text{vel\_match}}$ khi đón gắp trên băng tải động và phanh tĩnh $r_{\text{static}}$ trước khi mở kẹp tại đích.}
+    \label{fig:mechanics_dyn}
+\end{figure}
+
+% ==============================================================================
+% MỤC 5: KẾT QUẢ THỰC NGHIỆM TỪNG PHƯƠNG PHÁP
+% ==============================================================================
+\section{Kết quả thực nghiệm từng phương pháp}
+\label{sec:results}
+
+\subsection{Thiết lập phần cứng, môi trường mô phỏng và Hệ thống chỉ số đánh giá}
+Toàn bộ các thực nghiệm huấn luyện và kiểm định được thực thi trên trạm làm việc Linux sử dụng trình mô phỏng vật lý GPU \textbf{NVIDIA Isaac Sim 6.1.0 / Isaac Lab} kết hợp PyTorch và thư viện \texttt{rsl\_rl}, chạy không giao diện (\texttt{--headless}) với $1024$ môi trường song song. Để tránh ngộ nhận giữa ``điểm thưởng cao'' và ``hoàn thành nhiệm vụ thực tế'' (do mỗi phương pháp có thang đo hàm thưởng khác nhau), cả bốn môi trường đều ghi nhật ký TensorBoard trên cùng một bộ \textbf{5 chỉ số trạng thái vật lý khách quan (\texttt{Metrics/*})} hoàn toàn độc lập với công thức hàm thưởng:
+\begin{enumerate}[leftmargin=1.6em,itemsep=2pt,topsep=2pt]
+    \item \texttt{Metrics/grasped\_frac}: Tỷ lệ phần trăm số bước thời gian thỏa mãn đủ 4 điều kiện kẹp vật lý~\eqref{eq:check_grasped}.
+    \item \texttt{Metrics/fwd\_lifted\_frac}: Tỷ lệ số bước trong các chu trình thuận mà khối vật vừa được kẹp chặt vừa được nhấc cao hơn mặt băng tải tối thiểu $+2.5\text{ cm}$.
+    \item \texttt{Metrics/at\_target\_frac}: Tỷ lệ số bước tâm khối vật nằm trọn trong dung sai hình hộp của ô đích đặt hàng.
+    \item \texttt{Metrics/released\_cleanly\_frac}: Tỷ lệ số bước khối vật đã nằm tĩnh tại ô đích ($v_{\text{eff}} < 0.035\text{ m/s}$), không còn bị kẹp và hai ngón kẹp đã mở rộng $> 6.5\text{ cm}$.
+    \item \texttt{Metrics/forward\_success\_ema}: Tỷ lệ phần trăm số chu trình xuất phát thật từ băng tải hoàn thành trọn vẹn toàn bộ nhiệm vụ (tính cả bước rút đầu kẹp an toàn lên cao $> 60\%$ hành trình rút).
+\end{enumerate}
+
+% ------------------------------------------------------------------------------
+\subsection{Kết quả Phương pháp 1: Cộng tích lũy tự do (\texttt{additive\_pnp})}
+Mô hình Phương pháp 1 được huấn luyện trong $1{,}614$ vòng lặp ($\approx 1.06 \times 10^8$ bước tương tác môi trường, nhật ký \texttt{franka\_pnp\_additive\_baseline}). Quá trình biến thiên các chỉ số kết hợp hình học trường thưởng của Phương pháp 1 được trình bày trên Hình~\ref{fig:res_method1}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.96\textwidth]{additive_reward_collapse_overview.png}
+    \caption{Giải phẫu thực nghiệm sự sụp đổ của Phương pháp 1 (\textit{Unconstrained Linear Additive}): \textbf{(a)} Trường thưởng mặt cắt dọc hút vật xuyên qua vách bàn cao $8.12\text{ cm}$; \textbf{(b)} Bẫy lùa vật kẹt cứng dưới chân vách bàn; \textbf{(c)} Mâu thuẫn điểm thưởng khi giữ kẹp so với nhả vật; \textbf{(d)} Dữ liệu huấn luyện thực tế ghi nhận điểm thưởng trung bình tăng ảo lên $14.19$ nhưng tỷ lệ kẹp và hoàn thành bằng $0.00\%$.}
+    \label{fig:res_method1}
+\end{figure}
+
+Dữ liệu thực nghiệm xác nhận chính xác dự đoán lý thuyết tại Mục~\ref{subsec:method1}:
+\begin{itemize}[leftmargin=1.5em,itemsep=2pt,topsep=2pt]
+    \item Điểm thưởng trung bình mỗi chu kỳ (\texttt{Train/mean\_reward}) tăng nhanh từ mức âm ban đầu lên \textbf{$14.19$} (đạt đỉnh $14.79$), cho thấy bộ tối ưu hóa PPO hoạt động hoàn toàn bình thường trong việc cực đại hóa hàm mục tiêu được giao.
+    \item Tuy nhiên, cả ba chỉ số vật lý cốt lõi (\texttt{grasped\_frac}, \texttt{fwd\_lifted\_frac} và chỉ số hoàn thành \texttt{forward\_success\_ema}) đều giữ mức \textbf{$0.00\%$} tuyệt đối từ vòng lặp đầu đến vòng lặp $1{,}614$. Quan sát trực quan chính sách hội tụ cho thấy cánh tay lao nhanh xuống khối lập phương với ngón kẹp mở rộng, dùng lòng bàn tay đẩy trượt viên gạch dọc theo mặt băng tải hướng về phía bàn bên $+Y$ cho tới khi viên gạch va kịch vào thành dọc cao $8.12\text{ cm}$ của bàn đích rồi đứng tì tại đó đến hết giờ (\textit{Reward Hacking} kinh điển).
+\end{itemize}
+
+% ------------------------------------------------------------------------------
+\subsection{Kết quả Phương pháp 2: Cộng có khóa pha tương lai (\texttt{gated\_additive\_pnp})}
+Mô hình Phương pháp 2 được huấn luyện trọn vẹn $2{,}000$ vòng lặp ($\approx 1.31 \times 10^8$ bước tương tác, nhật ký \texttt{franka\_pnp\_gated\_additive}). Kết quả chi tiết được minh họa trên Hình~\ref{fig:res_method2}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.96\textwidth]{gated_additive_collapse_overview.png}
+    \caption{Giải phẫu thực nghiệm Phương pháp 2 (\textit{Sequentially Gated Cumulative}): \textbf{(a)} Nhờ khóa pha tương lai về $0$ khi chưa kẹp, quỹ đạo đã biết nhấc bổng vượt vách bàn $8.12\text{ cm}$ tới đích; \textbf{(b)} Hố sụt phần thưởng $-3.15\text{ điểm/bước}$ tại thời điểm mở kẹp; \textbf{(c)} Sự co hẹp độ lệch chuẩn khám phá ngón kẹp về miền đóng chặt; \textbf{(d)} Đường cong TensorBoard thực tế $2{,}000$ vòng lặp: \texttt{fwd\_lifted\_frac} vọt lên $80.7\%$ nhưng \texttt{forward\_success\_ema} khóa cứng ở $0.00\%$.}
+    \label{fig:res_method2}
+\end{figure}
+
+So với Phương pháp 1, Phương pháp 2 tạo ra một bước tiến rõ rệt ở nửa đầu chu trình nhưng dừng bước đúng tại ngưỡng cửa cuối cùng:
+\begin{itemize}[leftmargin=1.5em,itemsep=2pt,topsep=2pt]
+    \item Ngay từ vòng lặp $150 - 300$, robot hoàn toàn từ bỏ hành vi đẩy lê vật trên mặt băng tải. Đến vòng lặp $2{,}000$, tổng phần thưởng chu kỳ tăng lên \textbf{$21.42$}, tỷ lệ thời gian kẹp chặt vật \texttt{grasped\_frac} đạt \textbf{$68.8\%$} (đỉnh $73.2\%$) và tỷ lệ nhấc bổng vật trong chu trình thuận \texttt{fwd\_lifted\_frac} đạt tới \textbf{$79.3\%$} (đỉnh \textbf{$80.7\%$}). Phân rã từng giai đoạn ghi nhận $r_{\text{st1}} = 1.79$, $r_{\text{st2}} = 1.24$, $r_{\text{st3}} = 0.77$ và $r_{\text{st4}} = 0.42$.
+    \item Đúng tại ô đích đặt hàng, hiện tượng \textit{Reward Cliff} phát tác: độ lệch chuẩn trung bình của chính sách (\texttt{Policy/mean\_noise\_std}) suy giảm mạnh từ $0.80$ xuống $0.39$ để bảo vệ trạng thái bóp chặt ngón kẹp. Tỷ lệ bước nhả sạch ở cuối quá trình học gần như triệt tiêu và tỷ lệ hoàn thành chu trình thuận \texttt{forward\_success\_ema} bằng \textbf{$0.00\%$} sau cả $2{,}000$ vòng lặp. Robot nhấc vật rất chuẩn, xoay $90^\circ$ đưa vật đặt sát mặt bàn đích rồi đứng im ôm chặt viên gạch chờ hết $5.0\text{ s}$.
+\end{itemize}
+
+% ------------------------------------------------------------------------------
+\subsection{Kết quả Phương pháp 3: Bậc thang Ghi đè Đơn điệu (\texttt{pickandplacerl})}
+Khi thay thế phép cộng các pha quá khứ bằng cơ chế đông cứng hằng số sàn $C_{k-1}$ của Phương pháp 3 trên cùng bài toán tĩnh $2{,}000$ vòng lặp, toàn bộ nút thắt tại vùng đích lập tức được khai thông. Hình~\ref{fig:res_method3_overview} tổng hợp cấu trúc bề mặt hàm thưởng bậc thang và Hình~\ref{fig:spatial_3way} đối chiếu trực tiếp bản đồ nhiệt không gian mặt cắt dọc của cả ba phương pháp.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.96\textwidth]{reward_functions_overview.png}
+    \caption{Tổng quan bề mặt tối ưu hóa của Phương pháp 3 (\textit{Strictly Monotonic Staged Override}): phân tách rạch ròi 5 bậc thang từ $[0.0 \rightarrow 10.0]$, loại bỏ hoàn toàn xung đột đạo hàm giữa giai đoạn tiếp cận--kẹp chặt và giai đoạn mở kẹp--rút tay.}
+    \label{fig:res_method3_overview}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{fig1_spatial_heatmaps_3way.png}
+    \caption{Đối chiếu trực tiếp bản đồ nhiệt không gian mặt cắt dọc (từ băng chuyền gắp $60\text{ cm}$ về tâm bàn đích $0\text{ cm}$) của ba kiến trúc hàm thưởng: \textbf{(a)} Cộng tự do tạo trường đồng tâm hút vật tông kịch vào vách bàn cao $8.12\text{ cm}$; \textbf{(b)} Khóa pha tương lai dẫn vật vượt qua bàn nhưng khóa cứng trong bẫy ngậm vật tại đích; \textbf{(c)} Bậc thang ghi đè tạo đường hầm cầu vượt chữ $\Pi$, cho phép mở kẹp nhả sạch và rút thẳng đầu kẹp lên cao đạt $10.0\text{ điểm/bước}$.}
+    \label{fig:spatial_3way}
+\end{figure}
+
+Các chỉ số định lượng của Phương pháp 3 thể hiện sự thay đổi mang tính bước ngoặt:
+\begin{itemize}[leftmargin=1.5em,itemsep=2pt,topsep=2pt]
+    \item \textbf{Hội tụ nhanh và ổn định}: Tỷ lệ hoàn thành chu trình thuận (\texttt{forward\_success\_ema}) vượt mốc $55\%$ ngay khoảng vòng lặp $480$ (tự động tắt hoàn toàn hỗ trợ Reverse Curriculum về $0.00$ từ trước vòng lặp $600$) và nhanh chóng hội tụ ổn định ở mức \textbf{$99.2\%$} (nhiều thời điểm đạt \textbf{$100.0\%$}).
+    \item \textbf{Diễn giải nghịch lý thú vị của chỉ số \texttt{grasped\_frac} ($15.5\%$ so với $68.8\%$ của Phương pháp 2)}: Trên đồ thị theo dõi, tỷ lệ thời gian kẹp giữ vật của Phương pháp 3 chỉ chiếm \textbf{$15.5\%$} tổng thời lượng chu kỳ (\texttt{fwd\_lifted\_frac} $= 13.4\%$), thấp hơn nhiều so với con số $68.8\%$ của Phương pháp 2. Đây chính là minh chứng rõ nét nhất cho tốc độ thực thi tối ưu: robot chỉ mất khoảng $\sim 38$ bước đầu tiên ($\approx 0.76\text{ s}$ trên tổng $5.0\text{ s}$) để hoàn tất trọn vẹn việc tiếp cận, kẹp, nhấc vượt bàn, xoay $90^\circ$ và hạ tĩnh vào ô đích, sau đó mở kẹp dứt khoát và giữ tư thế rút cao an toàn nhận $10.0\text{ điểm/bước}$ trong suốt \textbf{$60.0\%$} thời gian còn lại của chu kỳ (\texttt{released\_cleanly\_frac} $= 60.0\%$).
+\end{itemize}
+
+% ------------------------------------------------------------------------------
+\subsection{Kết quả Phương pháp 4: Băng chuyền chạy liên tục (\texttt{dynamic\_conveyor\_pnp})}
+Trên Bài toán B với băng chuyền chạy liên tục $v_{\text{belt}} \in [0.06, 0.20]\text{ m/s}$, mô hình Phương pháp 4 được huấn luyện trong $2{,}500$ vòng lặp ($\approx 1.64 \times 10^8$ bước tương tác, checkpoint \texttt{model\_2499.pt}). Trong quá trình huấn luyện, tỷ lệ bỏ lỡ phôi trôi qua vạch giới hạn (\texttt{cube\_missed}) giảm mạnh từ \textbf{$58.9\%$} ở những vòng đầu xuống chỉ còn \textbf{$1.2\%$}, trong khi \texttt{forward\_success\_ema} tăng vọt đạt trung bình \textbf{$97.2\%$} (đỉnh \textbf{$99.84\%$}).
+
+Để kiểm định khách quan năng lực tổng quát hóa ngoài quá trình huấn luyện, chúng em xây dựng kịch bản đánh giá độc lập \texttt{eval\_dynamic\_100.py} chạy $N = 100$ lần thử liên tiếp (\texttt{seed = 42}, tắt toàn bộ nhiễu khám phá và đặt $p_{\text{rev}} = 0\%$ tuyệt đối) với vận tốc băng tải, tọa độ đầu nguồn và tư thế xuất phát lấy mẫu ngẫu nhiên. Kết quả chi tiết được tổng hợp tại Bảng~\ref{tab:dynamic_100_eval} và Hình~\ref{fig:dynamic_eval}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{fig5_dynamic_conveyor_eval.png}
+    \caption{Kết quả huấn luyện và kiểm định thực nghiệm của Phương pháp 4 trên băng chuyền chuyển động liên tục: \textbf{(a)} Đường cong hội tụ $2{,}500$ vòng lặp cho thấy tỷ lệ thành công vọt lên $97.2\%$ khi tỷ lệ trôi lỡ vật giảm xuống $1.2\%$; \textbf{(b)} Kết quả kiểm định độc lập $100$ lần thử ngẫu nhiên đạt $99.0\%$ tổng thể và đạt tuyệt đối $100.0\%$ ở cả hai dải tốc độ trung bình và nhanh.}
+    \label{fig:dynamic_eval}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Kết quả kiểm định độc lập $100$ lần thử ngẫu nhiên trên Băng chuyền động (\texttt{model\_2499.pt}, $p_{\text{rev}} = 0\%$).}
+\label{tab:dynamic_100_eval}
+\small
+\renewcommand{\arraystretch}{1.20}
+\begin{tabularx}{\textwidth}{L{5.6cm} C{2.6cm} C{2.2cm} Y}
+\toprule
+\rowcolor{TableHeader}
+\textbf{Tiêu chí đánh giá / Dải vận tốc băng tải} & \textbf{Số lần đạt / Tổng} & \textbf{Tỷ lệ ($\%$)} & \textbf{Ghi chú hành vi vật lý quan sát được} \\
+\midrule
+\multicolumn{4}{l}{\textit{\textbf{A. Phân rã tỷ lệ hoàn thành theo từng mốc thao tác trên toàn bộ 100 lần thử}}} \\
+1. Chạm và kẹp phôi trên băng tải đang chạy & $100 / 100$ & $100.0\%$ & Đón đầu chính xác $100\%$, không có trường hợp bóp hụt. \\
+\rowcolor{RowAlt}
+2. Nhấc bổng phôi rời mặt băng tải ($> 2.5\text{ cm}$) & $99 / 100$ & $99.0\%$ & Bứt dứt khoát khỏi ma sát trượt băng tải ($\mu_s = 0.90$). \\
+3. Đưa phôi xoay $90^\circ$ lọt vào ô đích băng tải ra & $100 / 100$ & $100.0\%$ & Quỹ đạo cầu vượt ổn định, không va thành băng tải. \\
+\rowcolor{RowAlt}
+4. Hạ tĩnh và mở kẹp nhả sạch tại ô đích & $99 / 100$ & $99.0\%$ & Hãm triệt để vận tốc trước khi nhả, phôi không lăn nảy. \\
+\rowcolor{SoftGreen}
+\textbf{5. Hoàn thành trọn vẹn Chu trình PnP + Rút tay} & $\mathbf{99 / 100}$ & $\mathbf{99.0\%}$ & Chu trình công nghiệp khép kín sẵn sàng đón phôi kế tiếp. \\
+\midrule
+\multicolumn{4}{l}{\textit{\textbf{B. Thống kê các chế độ lỗi và Phân lớp theo dải tốc độ băng chuyền $v_{\text{belt}} \in [0.06, 0.20]\text{ m/s}$}}} \\
+Lỗi trôi lỡ vật (\texttt{cube\_missed}) / Rơi vật (\texttt{dropped}) & $0 / 100 \;\;|\;\; 0 / 100$ & $0.0\%$ & Không bỏ sót và không đánh rơi bất kỳ kiện hàng nào. \\
+\rowcolor{RowAlt}
+Lỗi hết thời gian chu kỳ $6.0\text{ s}$ (\texttt{time\_out}) & $1 / 100$ & $1.0\%$ & Duy nhất $1$ ca rút tay chưa đủ cao độ ở giây thứ $6.0$. \\
+Dải tốc độ Chậm: $v_{\text{belt}} \in [0.06, 0.11)\text{ m/s}$ & $41 / 42$ & $97.6\%$ & Có $1$ ca phôi khởi tạo xa đầu nguồn trôi rất chậm vào tầm với. \\
+\rowcolor{RowAlt}
+Dải tốc độ Trung bình: $v_{\text{belt}} \in [0.11, 0.16)\text{ m/s}$ & $35 / 35$ & $\mathbf{100.0\%}$ & Phối hợp đón đầu $+0.12\text{ s}$ và đồng tốc hoàn hảo. \\
+Dải tốc độ Nhanh: $v_{\text{belt}} \in [0.16, 0.20]\text{ m/s}$ & $23 / 23$ & $\mathbf{100.0\%}$ & Không trễ pha bám đuôi ngay cả ở vận tốc trần $20\text{ cm/s}$. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ==============================================================================
+% MỤC 6: ĐÁNH GIÁ TỔNG HỢP, ĐỐI CHỨNG VÀ THẢO LUẬN
+% ==============================================================================
+\section{Đánh giá tổng hợp, Đối chứng và Thảo luận}
+\label{sec:discussion}
+
+\subsection{Đánh giá đối chứng (Ablation Study) giữa các kiến trúc hàm thưởng}
+Để nhìn nhận bức tranh toàn cảnh về tác động của từng giả thiết thiết kế lên hành vi hội tụ của mạng nơ-ron, Hình~\ref{fig:ablation_curves} chồng chập trực tiếp đường cong học tập $2{,}000$ vòng lặp của ba phương pháp trên Bài toán A, đồng thời Bảng~\ref{tab:master_comparison} tổng hợp đối chứng toàn diện cả bốn hệ thống đã triển khai.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{fig3_ablation_training_curves.png}
+    \caption{Đối chứng trực tiếp đường cong huấn luyện thực tế trên $1024$ môi trường song song của ba kiến trúc hàm thưởng: \textbf{(a)} Tỷ lệ hoàn thành chu trình thuận \texttt{forward\_success\_ema} — chỉ duy nhất Phương pháp 3 (\textit{Staged Override}) bứt phá lên $99.2\%$, trong khi cả hai biến thể cộng tích lũy nằm bẹp ở $0.0\%$; \textbf{(b)} Tỷ lệ bước nhấc giữ vật \texttt{fwd\_lifted\_frac} giải thích rõ cơ chế bên trong: Phương pháp 1 không bao giờ nhấc vật ($0\%$), Phương pháp 2 nhấc và giữ khư khư vật suốt $80.7\%$ thời gian chu kỳ, còn Phương pháp 3 chỉ cần $\sim 13.4\%$ thời gian để vận chuyển xong rồi nhả vật dứt khoát.}
+    \label{fig:ablation_curves}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Bảng tổng hợp đối chứng định lượng và định tính trên toàn bộ bốn phương pháp nghiên cứu.}
+\label{tab:master_comparison}
+\small
+\renewcommand{\arraystretch}{1.24}
+\begin{tabularx}{\textwidth}{L{3.5cm} C{1.5cm} C{1.5cm} C{1.6cm} C{1.7cm} Y}
+\toprule
+\rowcolor{TableHeader}
+\textbf{Phương pháp thiết kế} & \textbf{Tỷ lệ kẹp\newline(\% bước)} & \textbf{Nhấc vật\newline(\% bước)} & \textbf{Nhả sạch\newline(\% bước)} & \textbf{Thành công\newline(\% chu kỳ)} & \textbf{Hành vi hội tụ đặc trưng \& Chẩn đoán cơ chế} \\
+\midrule
+\textbf{PP 1: Cộng tự do}\newline(\texttt{additive\_pnp}) & $0.0\%$ & $0.0\%$ & $0.0\%$ & \textcolor{WarnRed}{\textbf{$0.0\%$}} & Mở kẹp chụp lồng, lùa trượt phôi đâm kịch vào vách bàn cao $8.12\text{ cm}$ (\textit{Spatial Gradient Conflict}). \\
+\rowcolor{RowAlt}
+\textbf{PP 2: Khóa pha tương lai}\newline(\texttt{gated\_additive}) & $68.8\%$ & $79.3\%$ & $\approx 0.0\%$ & \textcolor{WarnRed}{\textbf{$0.0\%$}} & Gắp tốt, nhấc vượt bàn tới đích nhưng ngậm chặt phôi không nhả do sụt hố $-3.15\text{ điểm}$ (\textit{Reward Cliff}). \\
+\textbf{PP 3: Bậc thang Ghi đè}\newline(\texttt{pickandplacerl}) & $15.5\%$ & $13.4\%$ & $60.0\%$ & \textcolor{SuccessGreen}{\textbf{$99.2\%$}} & Gắp--nhấc--xoay $90^\circ$--hạ tĩnh--mở kẹp--rút cao mượt mà; hội tụ nhanh chỉ sau $\sim 500$ vòng lặp. \\
+\rowcolor{RowAlt}
+\textbf{PP 4: Đón đầu \& Đồng tốc}\newline(\texttt{dynamic\_conveyor}) & $19.8\%$ & $16.2\%$ & $46.5\%$ & \textcolor{SuccessGreen}{\textbf{$99.0\%$}}\newline{\scriptsize($100$ trials)} & Đón đầu $+0.12\text{ s}$, lướt đồng tốc gắp phôi đang trôi $[0.06, 0.20]\text{ m/s}$, $0\%$ rơi phôi, $0\%$ bỏ lỡ. \\
+\bottomrule
+\end{tabularx}
+\par\smallskip\noindent{\footnotesize \textit{Ghi chú:} Các chỉ số phần trăm bước thời gian của PP 1--3 trích xuất tại trạng thái hội tụ trên Bài toán A ($250$ bước/chu kỳ); kết quả thành công của PP 4 đo trên tập kiểm định độc lập $100$ lần thử của Bài toán B ($300$ bước/chu kỳ).}
+\end{table}
+
+Chuỗi thực nghiệm đối chứng ba chặng (PP 1 $\rightarrow$ PP 2 $\rightarrow$ PP 3) cung cấp bằng chứng nhân quả tách bạch hoàn toàn vai trò của hai nửa nguyên lý thiết kế:
+\begin{itemize}[leftmargin=1.5em,itemsep=2pt,topsep=2pt]
+    \item Bước chuyển \textbf{PP 1 $\rightarrow$ PP 2} chứng minh rằng \textit{khóa các giai đoạn tương lai bằng $0$} là điều kiện cần để loại bỏ hành vi đi tắt lùa vật dưới thấp và dạy robot vượt chướng ngại vật hình học ($0.0\% \rightarrow 80.7\%$ tỷ lệ nhấc vật).
+    \item Bước chuyển \textbf{PP 2 $\rightarrow$ PP 3} chứng minh rằng \textit{đông cứng các giai đoạn quá khứ thành hằng số sàn $C_{k-1}$} là điều kiện đủ quyết định để xóa bỏ \textit{Reward Cliff} khi cơ cấu chấp hành đảo chiều hành động ($0.0\% \rightarrow 99.2\%$ hoàn thành toàn trình). Thiếu một trong hai vế, tỷ lệ hoàn thành nhiệm vụ cuối cùng đều sụp đổ về đúng $0\%$.
+\end{itemize}
+
+\subsection{Thảo luận về bản chất điều khiển Đầu--Cuối (Zero State-Machine Inference)}
+Một câu hỏi kỹ thuật thường đặt ra khi sử dụng hàm thưởng phân tầng bằng \texttt{torch.where} là: \textit{``Liệu cách làm này có biến hệ thống thành lập trình máy trạng thái if-else truyền thống hay không?''} Câu trả lời là \textbf{hoàn toàn không}, bởi sự tách biệt rạch ròi giữa pha Huấn luyện (\textit{Training}) và pha Suy luận (\textit{Deployment / Inference}):
+\begin{itemize}[leftmargin=1.5em,itemsep=3pt,topsep=3pt]
+    \item Toàn bộ cấu trúc phân 5 giai đoạn, các hằng số $C_{k-1}$ và hàm kiểm định \texttt{check\_is\_grasped} \textbf{chỉ tồn tại trong hàm chấm điểm của môi trường mô phỏng lúc huấn luyện} (tương tự vai trò của hàm mất mát phân đoạn trong thị giác máy tính).
+    \item Lúc vận hành thực tế (như trong kịch bản kiểm định $100$ lần thử), toàn bộ mô-đun hàm thưởng và mạng Critic được gỡ bỏ hoàn toàn. Bộ điều khiển duy nhất còn lại là \textbf{một mạng nơ-ron MLP 3 lớp ẩn $[256, 256, 128]$ liên tục thống nhất} nhận trực tiếp vector cảm biến $o_t^{\text{actor}} \in \mathbb{R}^{47}$ (hoặc $\mathbb{R}^{50}$) và xuất thẳng 8 lệnh điều khiển ở tần số $50\text{ Hz}$ mà không chứa bất kỳ biến đếm giai đoạn hay câu lệnh rẽ nhánh \texttt{if-else} nào. Nhờ đó, nếu trong quá trình nhấc vật ở giữa chừng mà phôi vô tình trượt tuột khỏi má kẹp rơi trở lại băng tải, mạng MLP tự động nhận diện sự thay đổi của vector $p_{\text{cube}} - p_{\text{tcp}}$ và $w_{\text{finger}}$ để lập tức hạ tay xuống gắp lại một cách tự nhiên (\textit{Closed-Loop Reactive Recovery}) — khả năng phục hồi liền mạch mà máy trạng thái tuyến tính cứng rất khó đạt được.
+\end{itemize}
+
+\subsection{Phân tích trường hợp biên \texorpdfstring{$1\%$}{1\%} quá giờ (Timeout) ở dải băng chuyền rất chậm}
+Kết quả kiểm định tại Bảng~\ref{tab:dynamic_100_eval} hé lộ một chi tiết kỹ thuật đáng chú ý: cả dải tốc độ Trung bình ($0.11 - 0.16\text{ m/s}$) và Nhanh ($0.16 - 0.20\text{ m/s}$) đều đạt tỷ lệ thành công tuyệt đối \textbf{$100.0\%$}, trong khi trường hợp thất bại duy nhất ($1/100$) lại rơi vào dải tốc độ \textbf{Chậm nhất} ($v_{\text{belt}} \approx 0.06\text{ m/s}$). Phân tích nhật ký từng bước của ca thử này cho thấy: khối phôi được khởi tạo ở sát biên xa đầu nguồn ($y_0 \approx -0.30\text{ m}$) kết hợp đồng thời với cánh tay xuất phát từ phía băng tải ra $+Y$. Với vận tốc trôi chỉ $6\text{ cm/s}$, khối phôi mất gần $3.2\text{ s}$ mới trôi vào vùng tầm với tối ưu của tay máy Franka; robot vẫn đón gắp thành công, nhấc xoay $90^\circ$ đưa vào ô đích và đang mở kẹp rút tay lên thì chạm đúng giới hạn cắt giờ cứng $T_{\max} = 6.0\text{ s}$ khi độ cao rút mới đạt $\sim 45\%$ (chưa vượt ngưỡng $60\%$ của cờ \texttt{task\_completed}). Điều này khẳng định sai số $1\%$ không xuất phát từ lỗi điều khiển động học của mạng chính sách mà chỉ do giới hạn thời gian cửa sổ đánh giá cố định $6.0\text{ s}$ khi vận tốc cấp phôi quá thấp; nếu kéo dài ngưỡng cắt chu kỳ lên $7.0\text{ s}$, ca biên này hoàn tất $100\%$.
+
+% ==============================================================================
+% MỤC 7: KẾT LUẬN VÀ HƯỚNG PHÁT TRIỂN
+% ==============================================================================
+\section{Kết luận và Hướng phát triển}
+\label{sec:conclusion}
+
+\subsection{Kết luận}
+Báo cáo đã nghiên cứu toàn diện bài toán thiết kế hàm thưởng Học tăng cường sâu cho chu trình thao tác tay máy công nghiệp chuỗi dài \textit{Gắp -- Nhấc vượt chướng ngại vật -- Xoay $90^\circ$ -- Hạ tĩnh -- Mở kẹp nhả vật -- Rút tay an toàn} trên nền tảng mô phỏng vật lý song song NVIDIA Isaac Sim 6.1.0 / Isaac Lab. Từ lý thuyết đến bốn thực nghiệm đối chứng quy mô lớn ($1024$ môi trường GPU), ba kết luận cốt lõi được rút ra:
+\begin{enumerate}[leftmargin=1.6em,itemsep=3pt,topsep=3pt]
+    \item Các kiến trúc hàm thưởng cộng tích lũy truyền thống thất bại mang tính hệ thống trên các chuỗi thao tác có hành vi đảo chiều: cộng tự do sinh ra lực hút xuyên vật cản gây kẹt mép bàn ($0.0\%$), trong khi cộng có khóa pha tương lai giải quyết được nửa đầu chu trình ($80.7\%$ nhấc vật) nhưng tất yếu tạo ra \textit{Reward Cliff} khóa cứng cơ cấu kẹp ở trạng thái ngậm vật tại đích ($0.0\%$).
+    \item Kiến trúc \textbf{Hàm thưởng Bậc thang Ghi đè Đơn điệu} ($R = C_{k-1} + r_k + 0$) kết hợp bộ lọc tiếp xúc vật lý 4 điều kiện, điều hòa tách biệt ngón kẹp và các hạt nhân định hình $\tanh$ phân giải cao đã triệt tiêu hoàn toàn xung đột đạo hàm liên pha, đưa tỷ lệ hoàn thành chu trình thuận lên \textbf{$99.2\%$} chỉ sau $\sim 500$ vòng lặp huấn luyện.
+    \item Khi tích hợp thêm cơ chế dự phóng điểm đón đầu tuyến tính (\textit{Lead-Pursuit} $+0.12\text{ s}$) và thưởng đồng tốc đầu kẹp (\textit{Velocity-Matching}), kiến trúc đề xuất mở rộng liền mạch sang bài toán băng chuyền chạy liên tục biến thiên vận tốc $[0.06, 0.20]\text{ m/s}$, đạt độ tin cậy \textbf{$99.0\%$ ($99/100$)} với $0\%$ đánh rơi và $0\%$ bỏ sót phôi.
+\end{enumerate}
+
+\subsection{Hạn chế hiện tại và Hướng phát triển tiếp theo}
+Bên cạnh những kết quả đạt được, hệ thống hiện tại vẫn còn một số giới hạn mở ra các hướng nghiên cứu phát triển giàu tiềm năng trong giai đoạn tiếp theo của dự án:
+\begin{itemize}[leftmargin=1.5em,itemsep=3pt,topsep=3pt]
+    \item \textbf{Chuyển pha mềm khả vi trơn $C^1$ (\textit{Smooth Sigmoid Stage Blending}) phục vụ Sim-to-Real}: Hiện tại các cổng chuyển tầng trong \texttt{torch.where} sử dụng ngưỡng logic cứng (chẳng hạn $\Delta_{xy} < 3.5\text{ cm}$). Trong mô phỏng không nhiễu, điều này hoạt động rất tốt; tuy nhiên khi triển khai lên robot thực tế với nhiễu đo lường camera RGB-D cỡ $\pm 3 - 5\text{ mm}$, trạng thái nằm ngay sát biên có thể dao động qua lại giữa hai tầng làm tăng phương sai ước lượng của mạng Critic. Hướng cải tiến trực tiếp là thay hàm bước nhảy nhị phân $\mathbb{I}(x > x_0)$ bằng cổng Sigmoid nhiệt độ thấp $\sigma_\tau(x - x_0) = \big(1 + \exp(-(x - x_0)/\tau)\big)^{-1}$, giữ nguyên tính đơn điệu bảo lưu hằng số sàn nhưng làm trơn liên tục đạo hàm qua biên chuyển pha.
+    \item \textbf{Kiến trúc Phê bình Đa đầu theo giai đoạn (\textit{Multi-Head Stage-Decomposed Critic})}: Thay vì ép một đầu ra vô hướng $V_\phi(s_t)$ duy nhất xấp xỉ toàn bộ hàm bậc thang nhảy cấp từ $0 \rightarrow 10$, mạng Critic có thể tách thành 5 đầu ra $V_\phi^{(1)}, \dots, V_\phi^{(5)}$ tương ứng với từng giai đoạn kỹ năng con, kết hợp chuẩn hóa giá trị thích nghi (\textit{PopArt}) giúp tăng thêm độ ổn định khi mở rộng lên chuỗi $8 - 10$ thao tác lắp ráp phức tạp.
+    \item \textbf{Khép kín vòng lặp Nhận diện Thị giác thời gian thực (\textit{RT-DETR + 6D Pose + ROS 2})}: Tích hợp trực tiếp mạng chính sách điều khiển đã huấn luyện (\texttt{model\_2499.pt}) với nhánh thị giác phát hiện vật thể thời gian thực \textbf{RT-DETR} sẵn có trong dự án \texttt{IsaacSim-Objects-Detection} thông qua cầu nối ROS 2 và áp dụng ngẫu nhiên hóa miền vật lý (\textit{Domain Randomization}: khối lượng phôi, hệ số ma sát băng tải, độ trễ truyền thông camera $20 - 40\text{ ms}$) để chuyển giao sang tay máy thực.
+\end{itemize}
+
+% ==============================================================================
+% TÀI LIỆU THAM KHẢO
+% ==============================================================================
+\vspace{8pt}
+\begin{thebibliography}{9}
+\small
+
+\bibitem{schulman2017ppo}
+J. Schulman, F. Wolski, P. Dhariwal, A. Radford, and O. Klimov,
+``Proximal Policy Optimization Algorithms,''
+\textit{arXiv preprint arXiv:1707.06347}, 2017.
+
+\bibitem{schulman2016gae}
+J. Schulman, P. Moritz, S. Levine, M. Jordan, and P. Abbeel,
+``High-Dimensional Continuous Control Using Generalized Advantage Estimation,''
+in \textit{Proceedings of the International Conference on Learning Representations (ICLR)}, 2016.
+
+\bibitem{ng1999policy}
+A. Y. Ng, D. Harada, and S. Russell,
+``Policy Invariance Under Reward Transformations: Theory and Application to Reward Shaping,''
+in \textit{Proceedings of the 16th International Conference on Machine Learning (ICML)}, pp. 278--287, 1999.
+
+\bibitem{mittal2023orbit}
+M. Mittal, C. Yu, Q. Yu, J. Liu, N. Rudin, D. Hoeller, J. L. Yuan, R. Singh, Y. Guo, H. Mazhar, A. Mandlekar, B. Babich, G. State, M. Hutter, and A. Garg,
+``Orbit: A Unified Simulation Framework for Interactive Robot Learning Environments,''
+\textit{IEEE Robotics and Automation Letters (RA-L)}, vol. 8, no. 6, pp. 3740--3747, 2023. (NVIDIA Isaac Lab).
+
+\bibitem{makoviychuk2021isaacgym}
+V. Makoviychuk, L. Wawrzyniak, Y. Guo, M. Lu, K. Storey, M. Macklin, D. Hoeller, N. Rudin, A. Allshire, A. Handa, and G. State,
+``Isaac Gym: High Performance GPU-Based Physics Simulation For Robot Learning,''
+in \textit{Advances in Neural Information Processing Systems (NeurIPS Datasets and Benchmarks)}, 2021.
+
+\bibitem{rudin2022learning}
+N. Rudin, D. Hoeller, P. Reist, and M. Hutter,
+``Learning to Walk in Minutes Using Massively Parallel Deep Reinforcement Learning,''
+in \textit{Proceedings of the 5th Conference on Robot Learning (CoRL)}, PMLR, vol. 164, pp. 91--100, 2022. (\texttt{rsl\_rl}).
+
+\bibitem{pinto2018asymmetric}
+L. Pinto, M. Andrychowicz, P. Welinder, W. Zaremba, and P. Abbeel,
+``Asymmetric Actor Critic for Image-Based Robot Learning,''
+in \textit{Proceedings of Robotics: Science and Systems (RSS)}, 2018.
+
+\bibitem{florensa2017reverse}
+C. Florensa, D. Held, M. Wulfmeier, M. Zhang, and P. Abbeel,
+``Reverse Curriculum Generation for Reinforcement Learning,''
+in \textit{Proceedings of the 1st Annual Conference on Robot Learning (CoRL)}, PMLR, vol. 78, pp. 482--495, 2017.
+
+\end{thebibliography}
+
+\end{document}

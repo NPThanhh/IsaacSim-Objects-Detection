@@ -70,6 +70,12 @@ code { font-family: ui-monospace, "JetBrains Mono", monospace; font-size: 12px; 
 .overlay { position: absolute; padding: 6px 12px; border-radius: 10px; background: rgba(5, 7, 11, .72); backdrop-filter: blur(6px); color: #fff; font-weight: 600; font-size: 13px; }
 .top-left { top: 14px; left: 14px; display: flex; align-items: center; gap: 8px; }
 .top-right { top: 14px; right: 14px; font-variant-numeric: tabular-nums; }
+.bottom-left { bottom: 14px; left: 14px; display: flex; gap: 6px; padding: 4px; }
+.cam-btn { background: transparent; border: 0; color: #cbd5e1; padding: 5px 10px; border-radius: 7px; cursor: pointer; font: inherit; font-size: 12px; font-weight: 600; }
+.cam-btn.active { background: var(--accent); color: #04131d; }
+.select { width: 100%; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel2); color: var(--text); font: inherit; font-size: 12px; margin-bottom: 10px; }
+.row-switch { font-size: 13px; }
+.badge { font-size: 11px; font-weight: 700; color: var(--accent); background: var(--panel2); padding: 2px 8px; border-radius: 99px; border: 1px solid var(--border); }
 .chip-dot { width: 10px; height: 10px; border-radius: 50%; }
 
 /* class cards */
@@ -121,6 +127,7 @@ code { font-family: ui-monospace, "JetBrains Mono", monospace; font-size: 12px; 
 .logs-body .src { font-weight: 700; }
 .logs-body .src.rtdetr { color: #38bdf8; }
 .logs-body .src.sorter { color: #c084fc; }
+.logs-body .src.franka { color: #4ade80; }
 .logs-body .err { color: #f87171; }
 .logs-body .wrn { color: #fbbf24; }
 

@@ -1,10 +1,11 @@
-const ROUTES = {  // matches ANGLES in sorter_controller.py
+const ROUTES = {
     white: { label: 'Đi thẳng 0°', color: 'var(--white)' },
     green: { label: 'Gạt trái +45°', color: 'var(--green)' },
     red:   { label: 'Gạt phải −45°', color: 'var(--red)' },
 };
 const colorOf = c => (ROUTES[c] ? ROUTES[c].color : 'var(--other)');
 const $ = id => document.getElementById(id);
+let activeCam = 'detection';
 
 // ── Theme ──────────────────────────────────────────────────
 const setTheme = t => { document.documentElement.dataset.theme = t; localStorage.setItem('theme', t); };
@@ -56,12 +57,43 @@ $('btn-start-all').onclick = () => act('/api/all/start');
 $('btn-stop-all').onclick = () => act('/api/all/stop');
 $('btn-reset').onclick = () => act('/api/counts/reset');
 
-// ── Live state ─────────────────────────────────────────────
+// ── Franka Checkpoint Dropdown & VLA Recorder ──────────────
+async function loadCheckpoints() {
+    try {
+        const data = await (await fetch('/api/checkpoints')).json();
+        const sel = $('ckpt-select');
+        sel.innerHTML = data.checkpoints.map(c => `<option value="${c.path}">${c.label}</option>`).join('');
+        if (data.current && data.current.checkpoint) sel.value = data.current.checkpoint;
+        if (data.current) $('chk-record').checked = !!data.current.record;
+    } catch {}
+}
+loadCheckpoints();
+
+async function updateFrankaConfig() {
+    await fetch('/api/franka/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ checkpoint: $('ckpt-select').value, record: $('chk-record').checked }),
+    });
+    poll();
+}
+$('ckpt-select').onchange = updateFrankaConfig;
+$('chk-record').onchange = updateFrankaConfig;
+
+// ── Camera Stream Switcher ─────────────────────────────────
 const video = $('video');
-function connectVideo() { video.src = `/api/stream?t=${Date.now()}`; }
+function connectVideo() { video.src = `/api/stream?cam=${activeCam}&t=${Date.now()}`; }
 video.onerror = () => setTimeout(connectVideo, 1500);
 connectVideo();
 
+document.querySelectorAll('.cam-btn').forEach(btn => btn.onclick = () => {
+    document.querySelectorAll('.cam-btn').forEach(x => x.classList.toggle('active', x === btn));
+    activeCam = btn.dataset.cam;
+    connectVideo();
+    poll();
+});
+
+// ── Live state ─────────────────────────────────────────────
 function render(s) {
     $('conn-pill').className = 'pill on';
     $('conn-text').textContent = s.ros ? 'ROS bridge online' : 'Server online · không có rclpy';
@@ -70,22 +102,27 @@ function render(s) {
     $('no-signal').classList.toggle('hidden', live);
     $('fps').textContent = live ? s.fps.toFixed(0) : 0;
 
-    const { class: cls, confidence } = s.det;
-    const seen = live && cls !== 'none' && s.det_age !== null && s.det_age < 1.5;
-    $('det-chip').innerHTML = seen
-        ? `<i class="chip-dot" style="background:${colorOf(cls)}"></i>${cls} · ${(confidence * 100).toFixed(0)}%`
-        : '<i class="chip-dot" style="background:var(--other)"></i>Không thấy vật';
+    if (activeCam === 'detection') {
+        const { class: cls, confidence } = s.det;
+        const seen = live && cls !== 'none' && s.det_age !== null && s.det_age < 1.5;
+        $('det-chip').innerHTML = seen
+            ? `<i class="chip-dot" style="background:${colorOf(cls)}"></i>${cls} · ${(confidence * 100).toFixed(0)}%`
+            : '<i class="chip-dot" style="background:var(--other)"></i>Không thấy vật';
+    } else {
+        $('det-chip').innerHTML = `<i class="chip-dot" style="background:var(--accent)"></i>${activeCam === 'table' ? 'Franka Table Cam' : 'Franka Wrist Cam'}`;
+    }
 
     let other = 0;
     for (const [c, n] of Object.entries(s.counts)) if (!ROUTES[c]) other += n;
     for (const key of Object.keys(cards)) {
         const n = key === 'other' ? other : (s.counts[key] || 0);
         cards[key].querySelector('.count').textContent = n;
-        cards[key].classList.toggle('active', seen && (key === cls || (key === 'other' && !ROUTES[cls])));
+        cards[key].classList.toggle('active', s.det && key === s.det.class && s.det_age < 1.5);
     }
 
-    $('needle').style.transform = `rotate(${-s.angle}deg)`;  // +45° = rotate left
+    $('needle').style.transform = `rotate(${-s.angle}deg)`;
     $('angle').textContent = s.angle.toFixed(0);
+    if (s.franka) $('npz-badge').textContent = `${s.franka.npz_count} demos`;
 
     $('events').innerHTML = s.events.length
         ? s.events.map(e => `<li><i class="chip-dot" style="background:${colorOf(e.class)}"></i>
@@ -97,7 +134,7 @@ function render(s) {
 
 async function poll() {
     try {
-        render(await (await fetch('/api/state')).json());
+        render(await (await fetch(`/api/state?cam=${activeCam}`)).json());
     } catch {
         $('conn-pill').className = 'pill off';
         $('conn-text').textContent = 'Mất kết nối server';
@@ -106,7 +143,7 @@ async function poll() {
 poll();
 setInterval(poll, 250);
 
-// ── Logs (optional display) ─────────────────────────────────
+// ── Logs ───────────────────────────────────────────────────
 let logs = [], tab = 'all', sse = null;
 const body = $('logs-body');
 

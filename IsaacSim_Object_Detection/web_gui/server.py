@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
-"""Web GUI: manage ROS 2 nodes (RT-DETR, Sorter) and display real-time detections."""
+"""Web GUI: manage ROS 2 nodes (RT-DETR, Sorter, Franka Arm) and stream cameras."""
 
+from collections import deque
+import glob
+from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import mimetypes
 import os
 import queue
+import shlex
 import signal
+from socketserver import ThreadingMixIn
 import subprocess
 import sys
 import threading
 import time
-from collections import deque
-from http.server import BaseHTTPRequestHandler, HTTPServer
-from socketserver import ThreadingMixIn
+from urllib.parse import parse_qs, urlparse
 
 try:
     import cv2
@@ -25,23 +28,59 @@ try:
     HAS_ROS = True
 except Exception as exc:
     HAS_ROS = False
-    print(f"[web] Không có rclpy/cv2 -> tắt xem detection: {exc}")
+    print(f"[web] Không có rclpy/cv2 -> tắt xem camera: {exc}")
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO_ROOT = os.path.dirname(BASE_DIR)
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 PKG_DIR = os.path.join(BASE_DIR, "ros2_ws", "src", "isaac_conveyor_sorter", "isaac_conveyor_sorter")
 WS_SETUP = os.path.join(BASE_DIR, "ros2_ws", "install", "setup.bash")
+VLA_RAW_DIR = os.path.join(REPO_ROOT, "vla_raw_npz")
+
+
+def discover_checkpoints() -> list[dict[str, str]]:
+    """Scan PickAndPlaceRL rsl_rl logs and return the latest 3 checkpoints per experiment."""
+    def _iter_num(p: str) -> int:
+        stem = os.path.splitext(os.path.basename(p))[0]
+        digits = "".join(ch for ch in stem if ch.isdigit())
+        return int(digits) if digits else -1
+
+    pattern = os.path.join(REPO_ROOT, "PickAndPlaceRL", "logs", "rsl_rl", "*", "*", "model_*.pt")
+    paths = sorted(glob.glob(pattern), key=lambda p: ("dynamic_conveyor" not in p, os.path.dirname(p), _iter_num(p)))
+    by_exp: dict[str, list[dict[str, str]]] = {}
+    for p in paths:
+        parts = p.split(os.sep)
+        label = " / ".join(parts[-3:]) if len(parts) >= 3 else os.path.basename(p)
+        exp = parts[-3] if len(parts) >= 3 else "other"
+        by_exp.setdefault(exp, []).append({"path": p, "label": label})
+
+    compact = []
+    # Prioritize dynamic_conveyor checkpoints at the top of the UI dropdown
+    for exp in sorted(by_exp.keys(), key=lambda e: ("dynamic_conveyor" not in e, e)):
+        compact.extend(by_exp[exp][-3:][::-1])
+    return compact
+
+
+CHECKPOINTS = discover_checkpoints()
+FRANKA_CFG = {
+    "checkpoint": CHECKPOINTS[0]["path"] if CHECKPOINTS else "",
+    "record": False,
+}
 
 NODES = {
     "rtdetr": {"name": "RT-DETR Detector", "script": os.path.join(PKG_DIR, "rt_detr_node.py")},
     "sorter": {"name": "Sorter Controller", "script": os.path.join(PKG_DIR, "sorter_controller.py")},
+    "franka": {
+        "name": "Franka Arm (RL)",
+        "script": os.path.join(BASE_DIR, "scripts", "franka_rl_dynamic_controller.py"),
+    },
 }
 for n in NODES.values():
     n.update(proc=None, start=None, auto_restart=True, _restart_count=0, _last_exit=0.0)
 
-MAX_RESTART = 5          # max consecutive auto-restarts
-RESTART_COOLDOWN = 3.0   # wait time before restarting (s)
-RESTART_RESET = 60.0     # reset restart counter if node stays alive > 60s
+MAX_RESTART = 5
+RESTART_COOLDOWN = 3.0
+RESTART_RESET = 60.0
 
 # ── Logs ────────────────────────────────────────────────────
 log_history = deque(maxlen=300)
@@ -64,13 +103,18 @@ def log(source, text):
 
 # ── ROS bridge ──────────────────────────────────────────────
 class Bridge:
+    """Thread-safe ROS 2 state & MJPEG buffer shared across Web UI HTTP handlers."""
+
     MIN_CONF, CONFIRM, GAP = 0.6, 3, 5
+    CAM_TOPICS = {
+        "detection": "/detection/image",
+        "table": "/franka/table_cam/rgb",
+        "wrist": "/franka/wrist_cam/rgb",
+    }
 
     def __init__(self):
         self.cond = threading.Condition()
-        self.jpeg = None
-        self.frame_t = 0.0
-        self.fps = 0.0
+        self.streams = {k: {"jpeg": None, "t": 0.0, "fps": 0.0} for k in self.CAM_TOPICS}
         self.det = {"class": "none", "confidence": 0.0}
         self.det_t = 0.0
         self.angle = 0.0
@@ -78,22 +122,27 @@ class Bridge:
         self.events = deque(maxlen=12)
         self._cand, self._n, self._none, self._armed = None, 0, 0, True
 
-    def on_image(self, msg):
+    def on_cam(self, cam_key: str, msg):
         now = time.time()
-        if now - self.frame_t < 0.05:
+        st = self.streams[cam_key]
+        if now - st["t"] < 0.05:
             return
         try:
-            img = np.frombuffer(msg.data, np.uint8).reshape(msg.height, msg.width, -1)
+            enc = msg.encoding.lower()
+            ch = 4 if ("rgba" in enc or "bgra" in enc) else 3
+            img = np.frombuffer(msg.data, np.uint8).reshape(msg.height, msg.width, ch)[:, :, :3]
+            if "rgb" in enc:
+                img = cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
             ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 80])
             if not ok:
                 return
         except Exception:
             return
-        if self.frame_t:
-            self.fps = 0.9 * self.fps + 0.1 / max(now - self.frame_t, 0.001)
-        self.frame_t = now
+        if st["t"]:
+            st["fps"] = 0.9 * st["fps"] + 0.1 / max(now - st["t"], 0.001)
+        st["t"] = now
         with self.cond:
-            self.jpeg = buf.tobytes()
+            st["jpeg"] = buf.tobytes()
             self.cond.notify_all()
 
     def on_det(self, msg):
@@ -121,22 +170,23 @@ class Bridge:
             self._armed, self._cand, self._n = False, None, 0
 
     def on_angle(self, msg):
-        try:
-            self.angle = msg.position[0]
-        except Exception:
-            pass
+        if msg.position:
+            self.angle = float(msg.position[0])
 
-    def snapshot(self):
+    def snapshot(self, cam_key: str = "detection"):
         now = time.time()
+        st = self.streams.get(cam_key, self.streams["detection"])
+        npz_count = len(glob.glob(os.path.join(VLA_RAW_DIR, "ep_*.npz"))) if os.path.isdir(VLA_RAW_DIR) else 0
         return {
             "ros": HAS_ROS,
-            "frame_age": round(now - self.frame_t, 1) if self.frame_t else None,
-            "fps": round(self.fps, 1),
+            "frame_age": round(now - st["t"], 1) if st["t"] else None,
+            "fps": round(st["fps"], 1),
             "det": {"class": self.det.get("class", "none"), "confidence": self.det.get("confidence", 0.0)},
             "det_age": round(now - self.det_t, 1) if self.det_t else None,
             "angle": self.angle,
             "counts": self.counts,
             "events": list(self.events),
+            "franka": {**FRANKA_CFG, "npz_count": npz_count},
         }
 
 
@@ -150,7 +200,8 @@ def start_bridge():
     def spin():
         rclpy.init()
         node = Node("web_gui_bridge")
-        node.create_subscription(Image, "/detection/image", bridge.on_image, 1)
+        for cam_key, topic in Bridge.CAM_TOPICS.items():
+            node.create_subscription(Image, topic, lambda m, k=cam_key: bridge.on_cam(k, m), 1)
         node.create_subscription(String, "/detection/result", bridge.on_det, 10)
         node.create_subscription(JointState, "/sorter/joint_command", bridge.on_angle, 10)
         rclpy.spin(node)
@@ -169,16 +220,32 @@ def is_running(key):
     return p is not None and p.poll() is None
 
 
+def _extra_args_for(key: str) -> str:
+    if key != "franka":
+        return ""
+    args = []
+    if FRANKA_CFG["checkpoint"]:
+        args += ["--checkpoint", shlex.quote(FRANKA_CFG["checkpoint"])]
+    if FRANKA_CFG["record"]:
+        args += ["--record-dir", shlex.quote(VLA_RAW_DIR), "--target-color", "random"]
+    return (" " + " ".join(args)) if args else ""
+
+
 def launch(key):
     if is_running(key):
         return False, "Node đang chạy"
     node = NODES[key]
     setup = [f"source {s}" for s in ("/opt/ros/jazzy/setup.bash", WS_SETUP) if os.path.exists(s)]
-    cmd = " && ".join(setup + [f"exec {python_exec()} -u {node['script']}"])
+    cmd = " && ".join(setup + [f"exec {python_exec()} -u {shlex.quote(node['script'])}{_extra_args_for(key)}"])
     log(key, f"[SYSTEM] Starting {node['name']}...")
     proc = subprocess.Popen(
-        ["bash", "-c", cmd], cwd=BASE_DIR, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-        text=True, bufsize=1, preexec_fn=os.setsid,
+        ["bash", "-c", cmd],
+        cwd=BASE_DIR,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+        preexec_fn=os.setsid,
     )
     node["proc"], node["start"] = proc, time.time()
 
@@ -187,10 +254,9 @@ def launch(key):
             log(key, line.rstrip())
         code = proc.wait()
         log(key, f"[SYSTEM] Node exited (code {code})")
-        # Auto-restart logic
         uptime = time.time() - node["start"] if node["start"] else 0
         if uptime > RESTART_RESET:
-            node["_restart_count"] = 0  # node stayed alive long enough -> reset counter
+            node["_restart_count"] = 0
         node["_last_exit"] = time.time()
         if node["auto_restart"] and code != 0:
             node["_restart_count"] += 1
@@ -209,7 +275,7 @@ def stop(key):
     if not is_running(key):
         return True, "Node không chạy"
     node = NODES[key]
-    node["auto_restart"] = False  # disable auto-restart when user explicitly stops
+    node["auto_restart"] = False
     log(key, f"[SYSTEM] Stopping {node['name']}...")
     try:
         os.killpg(os.getpgid(node["proc"].pid), signal.SIGINT)
@@ -227,7 +293,8 @@ def status():
     for key, n in NODES.items():
         run = is_running(key)
         out[key] = {
-            "name": n["name"], "running": run,
+            "name": n["name"],
+            "running": run,
             "pid": n["proc"].pid if run else None,
             "uptime": int(time.time() - n["start"]) if run and n["start"] else 0,
             "auto_restart": n["auto_restart"],
@@ -253,12 +320,25 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def read_json(self) -> dict:
+        length = int(self.headers.get("Content-Length", 0))
+        return json.loads(self.rfile.read(length).decode()) if length > 0 else {}
+
     def do_GET(self):
-        path = self.path.split("?")[0]
+        parsed = urlparse(self.path)
+        path, qs = parsed.path, parse_qs(parsed.query)
+        cam = qs.get("cam", ["detection"])[0]
+        if cam not in Bridge.CAM_TOPICS:
+            cam = "detection"
+
         if path == "/api/state":
-            return self.send_json({**bridge.snapshot(), "nodes": status()})
+            return self.send_json({**bridge.snapshot(cam), "nodes": status()})
+        if path == "/api/checkpoints":
+            global CHECKPOINTS
+            CHECKPOINTS = discover_checkpoints()
+            return self.send_json({"checkpoints": CHECKPOINTS, "current": FRANKA_CFG})
         if path == "/api/stream":
-            return self.stream_video()
+            return self.stream_video(cam)
         if path == "/api/logs/stream":
             return self.stream_logs()
 
@@ -274,7 +354,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def stream_video(self):
+    def stream_video(self, cam_key: str):
         self.send_response(200)
         self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
         self.send_header("Cache-Control", "no-cache")
@@ -284,7 +364,7 @@ class Handler(BaseHTTPRequestHandler):
             while True:
                 with bridge.cond:
                     bridge.cond.wait(timeout=1.0)
-                    jpeg = bridge.jpeg
+                    jpeg = bridge.streams[cam_key]["jpeg"]
                 if jpeg is None or jpeg is last:
                     continue
                 last = jpeg
@@ -321,6 +401,20 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         parts = self.path.strip("/").split("/")
+        if parts == ["api", "franka", "config"]:
+            payload = self.read_json()
+            if "checkpoint" in payload and os.path.isfile(str(payload["checkpoint"])):
+                FRANKA_CFG["checkpoint"] = str(payload["checkpoint"])
+            if "record" in payload:
+                FRANKA_CFG["record"] = bool(payload["record"])
+            if is_running("franka"):
+                stop("franka")
+                time.sleep(0.4)
+                NODES["franka"]["auto_restart"] = True
+                NODES["franka"]["_restart_count"] = 0
+                launch("franka")
+            return self.send_json({"success": True, "config": FRANKA_CFG})
+
         if parts[:2] == ["api", "node"] and len(parts) == 4 and parts[2] in NODES:
             key, action = parts[2], parts[3]
             if action == "restart":
@@ -338,6 +432,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 return self.send_json({"success": False, "error": "Invalid action"}, 400)
             return self.send_json({"success": ok, "message": msg})
+
         if parts[:2] == ["api", "all"] and len(parts) == 3 and parts[2] in ("start", "stop"):
             for key in NODES:
                 if parts[2] == "start":
@@ -348,6 +443,7 @@ class Handler(BaseHTTPRequestHandler):
                     stop(key)
                 time.sleep(0.3)
             return self.send_json({"success": True})
+
         if parts == ["api", "logs", "clear"]:
             with log_lock:
                 log_history.clear()
